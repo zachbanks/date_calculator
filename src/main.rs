@@ -3,7 +3,8 @@
 //!
 //! Both dates accept absolute forms (`2026-07-08`, `07/08/2026`,
 //! `July 8, 2026`) as well as relative expressions (`today`,
-//! `today plus 2 weeks`, `minus three months`, `10 days ago`). See
+//! `today plus 2 weeks`, `minus three months`, `10 days ago`, `+2w`,
+//! `-3d`, `1m`, `1y`). See
 //! `date_calculator --help` for the full grammar.
 
 use chrono::NaiveDate;

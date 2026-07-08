@@ -8,7 +8,8 @@ use clap::{Parser, ValueEnum};
 /// START and END accept absolute dates (`2026-07-08`, `07/08/2026`,
 /// `July 8, 2026`, `8 July`) as well as relative expressions built from a
 /// base (`today`, `tomorrow`, `yesterday`, or an absolute date) and zero or
-/// more offsets (`plus 2 weeks`, `minus three months`, `10 days ago`).
+/// more offsets (`plus 2 weeks`, `minus three months`, `10 days ago`, or
+/// compact shorthand `+2w`, `-3d`, `1m`, `1y`).
 /// Offsets and the base may appear in any order, e.g. both
 /// `"today plus 2 weeks"` and `"plus 2 weeks today"` work. If an absolute
 /// date omits its year, the current year is assumed.

@@ -8,7 +8,9 @@
 //! interleaved in any order:
 //!
 //! 1. Zero or more **offset chunks**, e.g. `"plus 2 weeks"`, `"-3 months"`,
-//!    `"two days ago"`. Each chunk is `[operator]? number unit [ago]?`.
+//!    `"two days ago"`, or compact shorthand like `"+2w"`/`"-3d"`/`"1m"`/`"1y"`.
+//!    Each chunk is `[operator]? number unit [ago]?`, or a single glued
+//!    token `[+-]?number[dwmy]`.
 //! 2. A **base date**, which is either a relative keyword (`today`,
 //!    `tomorrow`, `yesterday`, `now`) or an absolute date (`2026-07-08`,
 //!    `07/08/2026`, `July 8, 2026`, `8 July`, ...). If the base is
@@ -127,6 +129,21 @@ fn try_consume_offset(tokens: &[String]) -> Option<(i64, TimeUnit, usize)> {
         _ => {}
     }
 
+    // Compact shorthand, e.g. "+2w", "-3d", "1m", "1y": a single token with
+    // no space between the (optionally signed) number and a one-letter
+    // unit. Tried before the spaced-out forms since a bare "2w" would
+    // otherwise fail `parse_number_phrase` (it isn't a plain integer) and
+    // fall through anyway, but checking it first avoids that wasted work.
+    if let Some((value, unit)) = tokens.get(idx).and_then(|t| parse_compact_offset(t)) {
+        idx += 1;
+        let mut value = sign * value;
+        if tokens.get(idx).map(String::as_str) == Some("ago") {
+            value = -value;
+            idx += 1;
+        }
+        return Some((value, unit, idx));
+    }
+
     let (number, consumed) = parse_number_phrase(&tokens[idx..])?;
     idx += consumed;
 
@@ -140,6 +157,22 @@ fn try_consume_offset(tokens: &[String]) -> Option<(i64, TimeUnit, usize)> {
     }
 
     Some((value, unit, idx))
+}
+
+/// Parses a compact offset token like `"+2w"`, `"-3d"`, `"1m"`, `"1y"`: an
+/// optionally-signed integer immediately followed by a single-letter unit
+/// (`d`/`w`/`m`/`y`), with no space between them.
+fn parse_compact_offset(token: &str) -> Option<(i64, TimeUnit)> {
+    let (digits, unit_char) = token.split_at(token.len().checked_sub(1)?);
+    let unit = match unit_char {
+        "d" => TimeUnit::Day,
+        "w" => TimeUnit::Week,
+        "m" => TimeUnit::Month,
+        "y" => TimeUnit::Year,
+        _ => return None,
+    };
+    let value: i64 = digits.parse().ok()?;
+    Some((value, unit))
 }
 
 /// Parses a number at the start of `tokens`, as either a bare integer
@@ -406,6 +439,28 @@ mod tests {
         assert_eq!(
             parse_date_expr("today -10 days", reference()).unwrap(),
             d(2026, 6, 28)
+        );
+    }
+
+    #[test]
+    fn compact_shorthand_offset() {
+        assert_eq!(
+            parse_date_expr("today +2w", reference()).unwrap(),
+            d(2026, 7, 22)
+        );
+        assert_eq!(
+            parse_date_expr("today -2d", reference()).unwrap(),
+            d(2026, 7, 6)
+        );
+        assert_eq!(parse_date_expr("today 1m", reference()).unwrap(), d(2026, 8, 8));
+        assert_eq!(parse_date_expr("today 1y", reference()).unwrap(), d(2027, 7, 8));
+        assert_eq!(
+            parse_date_expr("today 2w ago", reference()).unwrap(),
+            d(2026, 6, 24)
+        );
+        assert_eq!(
+            parse_date_expr("today minus 2w", reference()).unwrap(),
+            d(2026, 6, 24)
         );
     }
 
