@@ -203,11 +203,11 @@ fn try_consume_offset(tokens: &[String]) -> Option<(i64, TimeUnit, usize)> {
     let mut sign: i64 = 1;
 
     match tokens.first().map(String::as_str) {
-        Some("plus") => {
+        Some("plus") | Some("+") => {
             sign = 1;
             idx += 1;
         }
-        Some("minus") => {
+        Some("minus") | Some("-") => {
             sign = -1;
             idx += 1;
         }
@@ -244,20 +244,45 @@ fn try_consume_offset(tokens: &[String]) -> Option<(i64, TimeUnit, usize)> {
     Some((value, unit, idx))
 }
 
-/// Parses a compact offset token like `"+2w"`, `"-3d"`, `"1m"`, `"1y"`: an
-/// optionally-signed integer immediately followed by a single-letter unit
-/// (`d`/`w`/`m`/`y`), with no space between them.
+/// Parses a compact offset token like `"+2w"`, `"-3d"`, `"1m"`, `"1y"`, or
+/// `"-21yrs"`: an optionally-signed integer immediately followed by a unit
+/// suffix (single-letter `d`/`w`/`m`/`y`, or a longer abbreviation like
+/// `yr`/`yrs`/`wk`/`wks`/`mo`/`mos`, or the full word), with no space
+/// between them.
 fn parse_compact_offset(token: &str) -> Option<(i64, TimeUnit)> {
-    let (digits, unit_char) = token.split_at(token.len().checked_sub(1)?);
-    let unit = match unit_char {
-        "d" => TimeUnit::Day,
-        "w" => TimeUnit::Week,
-        "m" => TimeUnit::Month,
-        "y" => TimeUnit::Year,
-        _ => return None,
-    };
+    // Longest suffix first, so e.g. "yrs" is matched whole rather than
+    // leaving "21yr" + a stray "s" (not that "y" vs "yr" vs "yrs" could
+    // actually collide here, since none is a suffix of another, but this
+    // keeps the intent explicit and future-proofs new aliases).
+    const SUFFIXES: &[(&str, TimeUnit)] = &[
+        ("years", TimeUnit::Year),
+        ("months", TimeUnit::Month),
+        ("weeks", TimeUnit::Week),
+        ("days", TimeUnit::Day),
+        ("year", TimeUnit::Year),
+        ("month", TimeUnit::Month),
+        ("week", TimeUnit::Week),
+        ("day", TimeUnit::Day),
+        ("yrs", TimeUnit::Year),
+        ("mos", TimeUnit::Month),
+        ("wks", TimeUnit::Week),
+        ("yr", TimeUnit::Year),
+        ("mo", TimeUnit::Month),
+        ("wk", TimeUnit::Week),
+        ("y", TimeUnit::Year),
+        ("m", TimeUnit::Month),
+        ("w", TimeUnit::Week),
+        ("d", TimeUnit::Day),
+    ];
+
+    let mut matches = SUFFIXES
+        .iter()
+        .filter(|(suffix, _)| token.ends_with(suffix) && token.len() > suffix.len());
+    let (suffix, unit) = matches.next()?;
+
+    let digits = &token[..token.len() - suffix.len()];
     let value: i64 = digits.parse().ok()?;
-    Some((value, unit))
+    Some((value, *unit))
 }
 
 /// Parses a number at the start of `tokens`, as either a bare integer
@@ -318,9 +343,9 @@ fn word_to_tens(word: &str) -> Option<i64> {
 fn parse_unit(word: &str) -> Option<TimeUnit> {
     match word {
         "day" | "days" => Some(TimeUnit::Day),
-        "week" | "weeks" => Some(TimeUnit::Week),
-        "month" | "months" => Some(TimeUnit::Month),
-        "year" | "years" => Some(TimeUnit::Year),
+        "week" | "weeks" | "wk" | "wks" => Some(TimeUnit::Week),
+        "month" | "months" | "mo" | "mos" => Some(TimeUnit::Month),
+        "year" | "years" | "yr" | "yrs" => Some(TimeUnit::Year),
         _ => None,
     }
 }
@@ -712,6 +737,10 @@ mod tests {
             parse_date_expr("today minus 2w", reference()).unwrap(),
             d(2026, 6, 24)
         );
+        assert_eq!(
+            parse_date_expr("td -21y", reference()).unwrap(),
+            d(2005, 7, 8)
+        );
     }
 
     #[test]
@@ -727,6 +756,65 @@ mod tests {
         assert_eq!(
             parse_date_expr("plus two days today", reference()).unwrap(),
             d(2026, 7, 10)
+        );
+    }
+
+    #[test]
+    fn abbreviated_unit_words() {
+        assert_eq!(
+            parse_date_expr("today -21 yrs", reference()).unwrap(),
+            d(2005, 7, 8)
+        );
+        assert_eq!(
+            parse_date_expr("today minus 21 yr", reference()).unwrap(),
+            d(2005, 7, 8)
+        );
+        assert_eq!(
+            parse_date_expr("today +2 wks", reference()).unwrap(),
+            d(2026, 7, 22)
+        );
+        assert_eq!(
+            parse_date_expr("today +2 wk", reference()).unwrap(),
+            d(2026, 7, 22)
+        );
+        assert_eq!(
+            parse_date_expr("today +1 mos", reference()).unwrap(),
+            d(2026, 8, 8)
+        );
+        assert_eq!(
+            parse_date_expr("today +1 mo", reference()).unwrap(),
+            d(2026, 8, 8)
+        );
+    }
+
+    #[test]
+    fn compact_shorthand_with_multi_letter_unit() {
+        assert_eq!(
+            parse_date_expr("td -21yrs", reference()).unwrap(),
+            d(2005, 7, 8)
+        );
+        assert_eq!(
+            parse_date_expr("td +2wks", reference()).unwrap(),
+            d(2026, 7, 22)
+        );
+        assert_eq!(
+            parse_date_expr("td +1mos", reference()).unwrap(),
+            d(2026, 8, 8)
+        );
+    }
+
+    #[test]
+    fn standalone_plus_minus_symbol_as_separate_token() {
+        // "-" / "+" as their own whitespace-separated token, distinct
+        // from a sign embedded in the number itself or the compact
+        // glued-token form.
+        assert_eq!(
+            parse_date_expr("td - 21 years", reference()).unwrap(),
+            d(2005, 7, 8)
+        );
+        assert_eq!(
+            parse_date_expr("td + 21 years", reference()).unwrap(),
+            d(2047, 7, 8)
         );
     }
 

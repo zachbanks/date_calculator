@@ -49,6 +49,38 @@ fn understands_relative_keywords_and_worded_offsets() {
 }
 
 #[test]
+fn compact_shorthand_starting_with_a_hyphen_is_not_mistaken_for_a_flag() {
+    // Regression test: clap treats leading "-" as a flag by default,
+    // which broke "td -21y" with "unexpected argument" before start/end
+    // were marked allow_hyphen_values in cli.rs.
+    cmd()
+        .args(["--reference", "2026-07-08", "td", "td -21y"])
+        .assert()
+        .success()
+        .stdout(contains("21 years"));
+}
+
+#[test]
+fn exact_reported_bug_dcalc_td_dash_21y() {
+    // The literal command from the bug report: bare "dcalc td -21y" as
+    // two positional args, no --reference override.
+    cmd()
+        .args(["td", "-21y"])
+        .assert()
+        .success()
+        .stdout(contains("21 years"));
+}
+
+#[test]
+fn understands_abbreviated_unit_words() {
+    cmd()
+        .args(["--reference", "2026-07-08", "today", "today -21 yrs"])
+        .assert()
+        .success()
+        .stdout(contains("21 years"));
+}
+
+#[test]
 fn understands_ago_suffix() {
     cmd()
         .args(["--reference", "2026-07-08", "2 weeks ago", "today"])

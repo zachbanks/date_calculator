@@ -18,9 +18,14 @@ use clap::{Parser, ValueEnum};
 #[command(name = "date_calculator", version, about, long_about = None)]
 pub struct Cli {
     /// Start date expression, e.g. "2026-01-01" or "today minus 3 months".
+    ///
+    /// `allow_hyphen_values` lets this start with `-` (e.g. "-21y",
+    /// "-3d") without clap mistaking it for an option flag.
+    #[arg(allow_hyphen_values = true)]
     pub start: String,
 
     /// End date expression, e.g. "2026-12-31" or "today plus 2 weeks".
+    #[arg(allow_hyphen_values = true)]
     pub end: String,
 
     /// How to render the result.
