@@ -4,3 +4,13 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+# Date/time types and calendar-aware arithmetic (adding months/years, etc.)
+chrono = { version = "0.4", features = ["clock"] }
+# Declarative CLI argument parsing with derive macros.
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+# End-to-end testing of the compiled binary (spawns the real executable).
+assert_cmd = "2"
+# Fluent assertions used alongside assert_cmd for output matching.
+predicates = "3"
