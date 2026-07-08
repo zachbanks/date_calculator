@@ -70,11 +70,16 @@ fn main() -> ExitCode {
         rendered.if_supports_color(Stream::Stdout, |t| t.style(Style::new().green().bold()))
     );
 
-    if result.has_time {
-        let dimmed = |s: String| s.if_supports_color(Stream::Stdout, |t| t.dimmed()).to_string();
-        println!("{}", dimmed(format!("Start: {}", cli.time_format.format(start))));
-        println!("{}", dimmed(format!("End:   {}", cli.time_format.format(end))));
-    }
+    let dimmed = |s: String| s.if_supports_color(Stream::Stdout, |t| t.dimmed()).to_string();
+    let render_dt = |dt: NaiveDateTime| {
+        if result.has_time {
+            cli.time_format.format(dt)
+        } else {
+            cli.time_format.format_date_only(dt)
+        }
+    };
+    println!("{}", dimmed(format!("Start: {}", render_dt(start))));
+    println!("{}", dimmed(format!("End:   {}", render_dt(end))));
 
     ExitCode::SUCCESS
 }

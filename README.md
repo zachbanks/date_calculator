@@ -26,6 +26,8 @@ all (see [Time of day](#time-of-day)).
 ```bash
 $ date_calculator 2026-01-01 2026-07-08
 6 months, 7 days (188 total days)
+Start: Thursday, January 01, 2026
+End:   Wednesday, July 08, 2026
 
 $ date_calculator today "today plus 2 weeks"
 14 days (14 total days)
@@ -39,6 +41,12 @@ $ date_calculator --format short 2024-06-15 today
 $ date_calculator --reference 2026-07-08 2028-04-01   # START defaults to today
 1 year, 8 months, 24 days (633 total days)
 ```
+
+Start/End are always echoed below the result (see the first example),
+as a long-form date (`Weekday, Month DD, YYYY`), with a clock time
+appended only when the expression carried a time of day (see
+[Time of day](#time-of-day)). Later examples in this file omit those
+lines for brevity where they don't add anything new.
 
 ### Date expressions
 
@@ -141,13 +149,14 @@ End:   Wednesday, July 08, 2026 23:09
 When either side has a time of day, the breakdown includes hours/minutes
 and the parenthetical is the exact elapsed span as `HH:MM:SS` (`HH` is
 uncapped, not clamped to 24 — a 31-hour span reads `(31:09:00)`, not a
-rounded-off "(1 total day)"), and the resolved Start/End are echoed
-below it — none of this (`HH:MM:SS` parenthetical, Start/End) is shown
-for pure-date diffs, which keep the plain "(N total days)" form.
-`--time-format hour12` switches the Start/End echo to 12-hour clock
-(`1:00 PM` instead of `13:00`); it only affects the echoed output, not
-what's accepted as input or the `HH:MM:SS` parenthetical, which is
-always 24-hour-style digits.
+rounded-off "(1 total day)"). Pure-date diffs (no time of day on either
+side) keep the plain "(N total days)" parenthetical instead, and the
+Start/End echo below omits the clock time, e.g. `Wednesday, July 08,
+2026` with no trailing `00:00`. `--time-format hour12` switches the
+Start/End clock portion to 12-hour (`1:00 PM` instead of `13:00`) when
+one is shown; it only affects that echoed output, not what's accepted
+as input or the `HH:MM:SS` parenthetical, which is always 24-hour-style
+digits.
 
 Output is colored (green result, dimmed Start/End, red errors) on a
 real terminal, and automatically plain when piped, redirected, or when

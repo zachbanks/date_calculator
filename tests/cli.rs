@@ -167,9 +167,10 @@ fn short_format_flag() {
 }
 
 #[test]
-fn order_of_arguments_does_not_change_the_result() {
-    // The result is symmetric: reversing start/end gives the same
-    // magnitude, with no note about which one came first.
+fn order_of_arguments_does_not_change_the_magnitude() {
+    // The magnitude is symmetric regardless of argument order (Start/End
+    // themselves correctly differ, since they echo the literal input
+    // order — only the day-count line is order-independent).
     let forward = cmd()
         .args(["--reference", "2026-07-08", "today", "yesterday"])
         .output()
@@ -178,9 +179,11 @@ fn order_of_arguments_does_not_change_the_result() {
         .args(["--reference", "2026-07-08", "yesterday", "today"])
         .output()
         .unwrap();
-    assert_eq!(forward.stdout, backward.stdout);
-    assert!(String::from_utf8_lossy(&forward.stdout).contains("1 day (1 total day)"));
-    assert!(!String::from_utf8_lossy(&forward.stdout).contains("note"));
+    let forward_out = String::from_utf8_lossy(&forward.stdout);
+    let backward_out = String::from_utf8_lossy(&backward.stdout);
+    assert!(forward_out.contains("1 day (1 total day)"));
+    assert!(backward_out.contains("1 day (1 total day)"));
+    assert!(!forward_out.contains("note"));
 }
 
 #[test]
@@ -416,12 +419,15 @@ fn time_format_flag_switches_to_12_hour_echo() {
 }
 
 #[test]
-fn pure_date_result_has_no_start_end_echo() {
+fn pure_date_result_echoes_start_end_as_long_dates_with_no_time() {
     cmd()
         .args(["--reference", "2026-07-08", "2026-01-01", "2026-02-01"])
         .assert()
         .success()
-        .stdout(contains("Start:").not());
+        .stdout(contains("Start: Thursday, January 01, 2026"))
+        .stdout(contains("End:   Sunday, February 01, 2026"))
+        // No clock time appended when the expression carried none.
+        .stdout(contains("2026 0").not());
 }
 
 #[test]

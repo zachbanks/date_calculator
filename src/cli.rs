@@ -166,6 +166,14 @@ impl TimeFormat {
             TimeFormat::Hour12 => dt.format("%A, %B %d, %Y %-I:%M %p").to_string(),
         }
     }
+
+    /// Renders just `dt`'s date, long-form, with no clock time, e.g.
+    /// `"Wednesday, July 08, 2026"`. Used when the expression carried no
+    /// time of day, so echoing a clock time (always midnight in that
+    /// case) wouldn't add information.
+    pub fn format_date_only(self, dt: chrono::NaiveDateTime) -> String {
+        dt.format("%A, %B %d, %Y").to_string()
+    }
 }
 
 #[cfg(test)]
