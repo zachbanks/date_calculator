@@ -8,6 +8,8 @@ edition = "2024"
 chrono = { version = "0.4", features = ["clock"] }
 # Declarative CLI argument parsing with derive macros.
 clap = { version = "4", features = ["derive"] }
+# Terminal styling for CLI output; auto-disables on non-tty/NO_COLOR.
+owo-colors = { version = "4", features = ["supports-colors"] }
 
 [dev-dependencies]
 # End-to-end testing of the compiled binary (spawns the real executable).
