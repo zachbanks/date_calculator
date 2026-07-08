@@ -47,6 +47,10 @@ Examples: `"today plus 2 weeks"`, `"minus three months today"`,
 `"2 weeks ago"`, `"today plus 1 month plus 10 days"`, `"today +2w"`,
 `"today -3d"`.
 
+Output is colored (green result, yellow reversed-order note, red errors)
+on a real terminal, and automatically plain when piped, redirected, or
+when `NO_COLOR` is set.
+
 ### Options
 
 - `-f, --format <long|short>` — `long` (default) shows a calendar
