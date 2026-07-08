@@ -6,12 +6,14 @@
 //! `07/08/2026`, `July 8, 2026`) as well as relative expressions
 //! (`today`/`td`, `today plus 2 weeks`, `minus three months`,
 //! `10 days ago`, `+2w`, `-3d`, `1m`, `1y`), plus an optional time of day
-//! (`yesterday at 1200`, `td @ 1pm + 2 hours`). Relative keywords are
-//! user-configurable via a TOML config file (see `--help` for the lookup
-//! path and `--config`). See `date_calculator --help` for the full
-//! grammar.
+//! (`yesterday at 1200`, `td @ 1pm + 2 hours`). `now` is distinct from
+//! `today`: it carries the actual current time of day (unless given an
+//! explicit time), while `today` (and every other keyword) defaults to
+//! midnight. Relative keywords are user-configurable via a TOML config
+//! file (see `--help` for the lookup path and `--config`). See
+//! `date_calculator --help` for the full grammar.
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use clap::Parser;
 use date_calculator::cli::Cli;
 use date_calculator::date_expr::parse_date_expr_with_aliases;
@@ -86,11 +88,16 @@ fn eprint_error(message: &str) {
     );
 }
 
-/// Resolves the effective "today" for this run: either the real current
-/// date, or an explicit override from `--reference`.
-fn resolve_reference(override_str: Option<&str>) -> Result<NaiveDate, chrono::ParseError> {
+/// Resolves the effective "right now" for this run: either the real
+/// current date and time, or an explicit override from `--reference`
+/// (date only, so an override anchors "now" at midnight — deterministic
+/// for scripting/testing, same as "today").
+fn resolve_reference(override_str: Option<&str>) -> Result<NaiveDateTime, chrono::ParseError> {
     match override_str {
-        Some(s) => NaiveDate::parse_from_str(s, "%Y-%m-%d"),
-        None => Ok(chrono::Local::now().date_naive()),
+        Some(s) => {
+            let date = NaiveDate::parse_from_str(s, "%Y-%m-%d")?;
+            Ok(date.and_hms_opt(0, 0, 0).expect("midnight is always valid"))
+        }
+        None => Ok(chrono::Local::now().naive_local()),
     }
 }

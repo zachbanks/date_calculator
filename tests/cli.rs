@@ -300,6 +300,22 @@ fn bare_time_alone_implies_today() {
 }
 
 #[test]
+fn now_carries_the_reference_time_regression() {
+    // Regression: "dcalc now +2d 0600" previously misparsed the bare
+    // "0600" as year 600 (start ended up ~1400 years off) instead of a
+    // clock time. With --reference (date-only), "now" resolves to
+    // midnight just like "today", so this is start=2026-07-08 00:00,
+    // end=2026-07-10 06:00.
+    cmd()
+        .args(["--reference", "2026-07-08", "now", "+2d", "0600"])
+        .assert()
+        .success()
+        .stdout(contains("2 days, 6 hours"))
+        .stdout(contains("Start: 2026-07-08 00:00"))
+        .stdout(contains("End:   2026-07-10 06:00"));
+}
+
+#[test]
 fn time_aware_result_echoes_start_and_end_in_24_hour_by_default() {
     cmd()
         .args(["--reference", "2026-07-08", "td @ 1pm", "td @ 3pm"])

@@ -43,10 +43,13 @@ $ date_calculator --reference 2026-07-08 2028-04-01   # START defaults to today
 Each argument is a **base** plus zero or more **offsets**, which may
 appear in either order:
 
-- **Base**: a relative keyword — `today`/`now`/`td`,
-  `yesterday`/`yest`/`yd`, `tomorrow`/`tmrw`/`tm` — or an absolute date.
-  Missing fields default the same way a calendar app's "new event" date
-  picker would:
+- **Base**: a relative keyword — `today`/`td`, `now`, `yesterday`/`yest`/
+  `yd`, `tomorrow`/`tmrw`/`tm` — or an absolute date. `now` is distinct
+  from `today`: bare `now` (no explicit time attached) carries the
+  actual current time of day, while `today` (and every other keyword)
+  defaults to midnight. `now at 3pm` or `now @ 1400` still uses the
+  given time, same as any other base. Missing fields default the same
+  way a calendar app's "new event" date picker would:
   - Full date (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`):
     used as-is. If the year is omitted, the current year is assumed.
   - Year + month, day omitted (`2028-04`, `04/2028`, `April 2028`):
@@ -86,7 +89,12 @@ plain date-only usage is unaffected.
 
 A single keyword (`td`, `yd`, `tm`, ...) immediately followed by a bare
 time needs no `at`/`@` at all, which combines with the even-split
-argument rule above to allow a fully unquoted, no-punctuation form:
+argument rule above to allow a fully unquoted, no-punctuation form.
+A bare time can also trail an offset with no keyword or connector at
+all, e.g. `"+2d 0600"` (today plus 2 days, at 06:00) — once an offset
+is already present, a leftover bare 3-4 digit token is read as a clock
+time rather than a bare year, since nobody offsets a bare year by days
+in practice.
 
 ```bash
 $ date_calculator --reference 2026-07-08 "yesterday at 1200" today

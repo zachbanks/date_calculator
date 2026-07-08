@@ -147,13 +147,16 @@ impl fmt::Display for DateExprError {
 impl std::error::Error for DateExprError {}
 
 /// Parses a human-readable date (and optional time) expression relative to
-/// `reference`.
+/// `reference`, which stands in for the actual current moment (date and
+/// time of day).
 ///
-/// `reference` stands in for today's date and also supplies the default
-/// year for absolute dates that omit one. Passing an explicit reference
-/// (rather than always calling [`chrono::Local::now`] internally) keeps
-/// this function pure and easy to unit test. When no time of day is given
-/// in `input`, the result defaults to midnight.
+/// `reference`'s date supplies "today" (and the default year for absolute
+/// dates that omit one); its time of day supplies what `"now"` resolves
+/// to when used bare, with no explicit time attached. Passing an explicit
+/// reference (rather than always calling [`chrono::Local::now`]
+/// internally) keeps this function pure and easy to unit test. When no
+/// time of day is given in `input` and the base isn't a bare `"now"`, the
+/// result defaults to midnight.
 ///
 /// # Examples
 ///
@@ -161,7 +164,7 @@ impl std::error::Error for DateExprError {}
 /// use chrono::NaiveDate;
 /// use date_calculator::date_expr::parse_date_expr;
 ///
-/// let reference = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap();
+/// let reference = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap().and_hms_opt(9, 15, 0).unwrap();
 /// assert_eq!(
 ///     parse_date_expr("today plus 2 weeks", reference).unwrap(),
 ///     NaiveDate::from_ymd_opt(2026, 7, 22).unwrap().and_hms_opt(0, 0, 0).unwrap()
@@ -170,11 +173,16 @@ impl std::error::Error for DateExprError {}
 ///     parse_date_expr("today at 2pm", reference).unwrap(),
 ///     NaiveDate::from_ymd_opt(2026, 7, 8).unwrap().and_hms_opt(14, 0, 0).unwrap()
 /// );
+/// // Bare "now" (no explicit time) carries `reference`'s actual time of day.
+/// assert_eq!(parse_date_expr("now", reference).unwrap(), reference);
 /// ```
 ///
 /// Uses only the built-in keyword aliases. To also honor user-defined
 /// aliases (e.g. from a config file), use [`parse_date_expr_with_aliases`].
-pub fn parse_date_expr(input: &str, reference: NaiveDate) -> Result<NaiveDateTime, DateExprError> {
+pub fn parse_date_expr(
+    input: &str,
+    reference: NaiveDateTime,
+) -> Result<NaiveDateTime, DateExprError> {
     parse_date_expr_with_aliases(input, reference, &KeywordAliases::default())
 }
 
@@ -182,7 +190,7 @@ pub fn parse_date_expr(input: &str, reference: NaiveDate) -> Result<NaiveDateTim
 /// caller-supplied [`KeywordAliases`] table instead of just the built-ins.
 pub fn parse_date_expr_with_aliases(
     input: &str,
-    reference: NaiveDate,
+    reference: NaiveDateTime,
     aliases: &KeywordAliases,
 ) -> Result<NaiveDateTime, DateExprError> {
     let tokens: Vec<String> = input
@@ -206,17 +214,23 @@ pub fn parse_date_expr_with_aliases(
         }
     }
 
-    let (date_tokens, time_tokens) = split_time_tokens(&base_tokens, aliases);
+    let (date_tokens, time_tokens) =
+        split_time_tokens(&base_tokens, aliases, !offsets.is_empty());
 
     let date_str = date_tokens.join(" ");
-    let date = parse_base_date(&date_str, reference, aliases)?;
+    let date = parse_base_date(&date_str, reference.date(), aliases)?;
 
-    let time = if time_tokens.is_empty() {
-        NaiveTime::MIN
-    } else {
+    let time = if !time_tokens.is_empty() {
         let time_str = time_tokens.join(" ");
         parse_time_of_day(&time_str)
             .ok_or_else(|| DateExprError::UnrecognizedTime(time_str.clone()))?
+    } else if date_tokens.len() == 1 && date_tokens[0] == "now" {
+        // Bare "now" with no explicit time: carry the actual current time
+        // of day from `reference`, rather than defaulting to midnight
+        // like every other keyword/date.
+        reference.time()
+    } else {
+        NaiveTime::MIN
     };
 
     let mut dt = date.and_time(time);
@@ -235,11 +249,20 @@ pub fn parse_date_expr_with_aliases(
 /// e.g. `"at 2pm"` alone means today at 2pm). Otherwise, if the whole
 /// token sequence looks like a bare time (contains `:` or ends in
 /// `am`/`pm`) and parses as one, it's treated as time-only with no date
-/// given (defaults to the reference date). A plain digit string with
-/// neither of those markers (e.g. `"1400"`) is deliberately *not* treated
-/// as a bare time here, since that would collide with bare-year parsing
-/// (`"1400"` as a year) in [`parse_base_date`].
-fn split_time_tokens(tokens: &[String], aliases: &KeywordAliases) -> (Vec<String>, Vec<String>) {
+/// given (defaults to the reference date).
+///
+/// A plain digit string with neither of those markers (e.g. `"1400"`) is
+/// normally *not* treated as a bare time, since that would collide with
+/// bare-year parsing (`"1400"` as a year) in [`parse_base_date`] — but
+/// `had_offsets` relaxes this when the expression already had an offset
+/// chunk elsewhere (e.g. `"+2d 1400"`): a bare year is never realistically
+/// combined with a day/week/month/year offset, so a lone leftover 3-4
+/// digit token in that situation is far more likely a clock time.
+fn split_time_tokens(
+    tokens: &[String],
+    aliases: &KeywordAliases,
+    had_offsets: bool,
+) -> (Vec<String>, Vec<String>) {
     if let Some(pos) = tokens.iter().position(|t| t == "at" || t == "@") {
         return (tokens[..pos].to_vec(), tokens[pos + 1..].to_vec());
     }
@@ -261,7 +284,8 @@ fn split_time_tokens(tokens: &[String], aliases: &KeywordAliases) -> (Vec<String
 
     if !tokens.is_empty() {
         let joined = tokens.join(" ");
-        if looks_like_time(&joined) && parse_time_of_day(&joined).is_some() {
+        let plausible_time = looks_like_time(&joined) || (had_offsets && is_bare_digit_time(&joined));
+        if plausible_time && parse_time_of_day(&joined).is_some() {
             return (Vec::new(), tokens.to_vec());
         }
     }
@@ -273,6 +297,14 @@ fn split_time_tokens(tokens: &[String], aliases: &KeywordAliases) -> (Vec<String
 /// date: a `:` separator, or an `am`/`pm` suffix.
 fn looks_like_time(s: &str) -> bool {
     s.contains(':') || s.ends_with("am") || s.ends_with("pm")
+}
+
+/// Whether `s` is a plain 3-4 digit string with no separators or suffix at
+/// all, e.g. `"0600"` or `"930"` — the shape `parse_24_hour_time` accepts
+/// for bare-digit times, but ambiguous with a bare year on its own (see
+/// [`split_time_tokens`]'s `had_offsets` gating).
+fn is_bare_digit_time(s: &str) -> bool {
+    (s.len() == 3 || s.len() == 4) && s.chars().all(|c| c.is_ascii_digit())
 }
 
 /// Parses a time of day in 24-hour (`"14:30"`, `"14:30:00"`, `"1430"`) or
@@ -716,10 +748,25 @@ fn titlecase(s: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Fixed reference date used throughout these tests so results are
-    /// deterministic regardless of when the test suite runs.
-    fn reference() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 7, 8).unwrap()
+    /// Fixed reference date-time (at midnight) used throughout these
+    /// tests so results are deterministic regardless of when the test
+    /// suite runs. Midnight means "now" behaves just like "today" here;
+    /// see `reference_with_time` for tests of "now"'s time-carrying
+    /// behavior specifically.
+    fn reference() -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2026, 7, 8)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+    }
+
+    /// A reference with a distinct, non-midnight time of day, for testing
+    /// that bare "now" carries it through while "today" still doesn't.
+    fn reference_with_time() -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2026, 7, 8)
+            .unwrap()
+            .and_hms_opt(9, 15, 0)
+            .unwrap()
     }
 
     /// Expected result helper: a date at midnight, since `parse_date_expr`
@@ -744,6 +791,37 @@ mod tests {
         assert_eq!(parse_date_expr("today", reference()).unwrap(), d(2026, 7, 8));
         assert_eq!(parse_date_expr("Today", reference()).unwrap(), d(2026, 7, 8));
         assert_eq!(parse_date_expr("now", reference()).unwrap(), d(2026, 7, 8));
+    }
+
+    #[test]
+    fn bare_now_carries_references_actual_time_of_day() {
+        // Unlike "today" (and every other keyword), bare "now" with no
+        // explicit time attached picks up the reference's actual time of
+        // day rather than defaulting to midnight.
+        assert_eq!(
+            parse_date_expr("now", reference_with_time()).unwrap(),
+            reference_with_time()
+        );
+        assert_eq!(
+            parse_date_expr("today", reference_with_time()).unwrap(),
+            d(2026, 7, 8)
+        );
+    }
+
+    #[test]
+    fn now_with_explicit_time_uses_the_given_time_not_the_actual_one() {
+        assert_eq!(
+            parse_date_expr("now at 3pm", reference_with_time()).unwrap(),
+            dt(2026, 7, 8, 15, 0)
+        );
+    }
+
+    #[test]
+    fn now_combines_with_offsets_using_its_actual_time() {
+        assert_eq!(
+            parse_date_expr("now plus 2 days", reference_with_time()).unwrap(),
+            dt(2026, 7, 10, 9, 15)
+        );
     }
 
     #[test]
@@ -1043,7 +1121,7 @@ mod tests {
 
     #[test]
     fn month_end_offset_clamps_like_calendar_arithmetic() {
-        let jan_31 = d(2026, 1, 31).date();
+        let jan_31 = d(2026, 1, 31);
         assert_eq!(
             parse_date_expr("2026-01-31 plus 1 month", jan_31).unwrap(),
             d(2026, 2, 28)
@@ -1163,6 +1241,35 @@ mod tests {
         // parsing, not a time — avoids colliding with the pre-existing
         // bare-year behavior.
         assert_eq!(parse_date_expr("1400", reference()).unwrap(), d(1400, 1, 1));
+    }
+
+    #[test]
+    fn bare_digits_after_an_offset_are_a_time_not_a_year() {
+        // "+2d 0600": once an offset is already present elsewhere in the
+        // expression, a lone leftover bare 3-4 digit token is far more
+        // plausibly a clock time than a bare year (nobody offsets a bare
+        // year by days), so it's read as 06:00 with the date defaulting
+        // to today, then the +2 day offset applied.
+        assert_eq!(
+            parse_date_expr("+2d 0600", reference()).unwrap(),
+            dt(2026, 7, 10, 6, 0)
+        );
+        assert_eq!(
+            parse_date_expr("0600 +2d", reference()).unwrap(),
+            dt(2026, 7, 10, 6, 0)
+        );
+    }
+
+    #[test]
+    fn bare_year_with_offset_still_a_year_when_not_a_valid_time() {
+        // "9999" has the ambiguous 4-digit shape, but doesn't parse as a
+        // valid 24-hour time (hour 99, minute 99 are both out of range),
+        // so the had_offsets relaxation correctly leaves it as a bare
+        // year rather than forcing a time interpretation onto it.
+        assert_eq!(
+            parse_date_expr("9999 plus 1 month", reference()).unwrap(),
+            d(9999, 2, 1)
+        );
     }
 
     #[test]
