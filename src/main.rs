@@ -16,7 +16,7 @@
 use chrono::{NaiveDate, NaiveDateTime};
 use clap::Parser;
 use date_calculator::cli::Cli;
-use date_calculator::date_expr::parse_date_expr_with_aliases;
+use date_calculator::date_expr::{choose_split, parse_date_expr_with_aliases};
 use date_calculator::duration::{diff, format_human};
 use owo_colors::{OwoColorize, Stream, Style};
 use std::path::Path;
@@ -45,7 +45,7 @@ fn main() -> ExitCode {
         }
     };
 
-    let (start_expr, end_expr) = cli.start_and_end();
+    let (start_expr, end_expr) = choose_split(cli.tokens(), reference, &aliases);
 
     let start = match parse_date_expr_with_aliases(&start_expr, reference, &aliases) {
         Ok(date) => date,

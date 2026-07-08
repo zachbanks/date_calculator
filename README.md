@@ -17,9 +17,11 @@ With one date argument, START defaults to today. Installed globally as
 arbitrary-precision calculator at `/usr/bin/dc`.
 
 Each of START and END can be one quoted argument, or spread across
-several unquoted words — the words are split evenly in half between
-START and END, so `yd 1600 td 2300` needs no quotes at all (see
-[Time of day](#time-of-day)).
+several unquoted words. Word splitting isn't a blind halfway cut — it
+tries every split point and picks one where both sides are valid
+expressions, so `yd 1600 td 2300` (2 words each) and
+`today last tue 1500` (1 word / 3 words) both work with no quotes at
+all (see [Time of day](#time-of-day)).
 
 ```bash
 $ date_calculator 2026-01-01 2026-07-08
@@ -88,11 +90,16 @@ Examples: `"today plus 2 weeks"`, `"minus three months today"`,
 ```bash
 $ date_calculator now wed          # time from right now to next Wednesday
 6 days, 7 hours, 26 minutes (151:26:33)
-Start: 2026-07-08 16:33
-End:   2026-07-15 00:00
+Start: Wednesday, July 08, 2026 16:33
+End:   Wednesday, July 15, 2026 00:00
 
 $ date_calculator --reference 2026-07-08 now "last fri"
 5 days (5 total days)
+
+$ date_calculator today last tue 1500   # no quotes needed
+9 hours (09:00:00)
+Start: Wednesday, July 08, 2026 00:00
+End:   Tuesday, July 07, 2026 15:00
 ```
 
 ### Time of day
@@ -117,18 +124,18 @@ in practice.
 ```bash
 $ date_calculator --reference 2026-07-08 "yesterday at 1200" today
 12 hours (12:00:00)
-Start: 2026-07-07 12:00
-End:   2026-07-08 00:00
+Start: Tuesday, July 07, 2026 12:00
+End:   Wednesday, July 08, 2026 00:00
 
 $ date_calculator --reference 2026-07-08 "td @ 1pm" "td @ 1pm + 2 hours"
 2 hours (02:00:00)
-Start: 2026-07-08 13:00
-End:   2026-07-08 15:00
+Start: Wednesday, July 08, 2026 13:00
+End:   Wednesday, July 08, 2026 15:00
 
 $ date_calculator --reference 2026-07-08 yd 1600 td 2309
 1 day, 7 hours, 9 minutes (31:09:00)
-Start: 2026-07-07 16:00
-End:   2026-07-08 23:09
+Start: Tuesday, July 07, 2026 16:00
+End:   Wednesday, July 08, 2026 23:09
 ```
 
 When either side has a time of day, the breakdown includes hours/minutes

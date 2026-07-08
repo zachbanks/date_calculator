@@ -9,9 +9,10 @@ use clap::{Parser, ValueEnum};
 /// Accepts one date expression (END, with START defaulting to today) or
 /// two (START and END, in that order), each as a single quoted argument
 /// (`"today minus 3 months"`) or spread across multiple unquoted words
-/// that get split evenly in half between START and END — so
-/// `yd 1600 td 2300` means START = "yd 1600", END = "td 2300" with no
-/// quoting needed. Both accept absolute dates (`2026-07-08`,
+/// that get split between START and END automatically — so
+/// `yd 1600 td 2300` means START = "yd 1600", END = "td 2300", and
+/// `today last tue 1500` means START = "today", END = "last tue 1500",
+/// with no quoting needed either way. Both accept absolute dates (`2026-07-08`,
 /// `07/08/2026`, `July 8, 2026`, `8 July`) as well as relative
 /// expressions built from a base (`today`/`td`, `tomorrow`/`tm`/`tmrw`,
 /// `yesterday`/`yd`/`yest`, or an absolute date) and zero or more offsets
@@ -28,14 +29,57 @@ use clap::{Parser, ValueEnum};
 /// implies today. When either side has a time of day, the result includes
 /// an hours/minutes breakdown and the resolved start/end are echoed below
 /// it, formatted per `--time-format`.
+///
+/// A day of the week (`mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`,
+/// full names, or single letters `m`/`t`/`w`/`r`/`f`) means the *next*
+/// occurrence of that day, even if today already is that day; prefix
+/// with `next` for the same meaning explicitly, or `prev`/`previous`/
+/// `last` for the most recent past occurrence: `"wed"`, `"next fri"`,
+/// `"last tue 1500"`.
 #[derive(Parser, Debug)]
-#[command(name = "date_calculator", version, about, long_about = None)]
+#[command(
+    name = "date_calculator",
+    version,
+    about,
+    long_about = None,
+    after_help = "\
+EXAMPLES:
+    Basic date difference:
+        date_calculator 2026-01-01 2026-07-08
+        date_calculator 2026-07-08          # START defaults to today
+
+    Relative expressions:
+        date_calculator today \"today plus 2 weeks\"
+        date_calculator \"today minus three months\" today
+        date_calculator \"td -21y\" td       # compact shorthand offset
+
+    Day-of-week keywords (next/prev, abbreviations):
+        date_calculator now wed             # now -> next Wednesday
+        date_calculator today \"next fri\"
+        date_calculator today \"last mon\"
+        date_calculator today \"prev tue 1500\"
+
+    Time of day (24h or 12h, at/@ or bare):
+        date_calculator \"yesterday at 1200\" today
+        date_calculator \"td @ 1pm\" \"td @ 1pm + 2 hours\"
+        date_calculator yd 1600 td 2300     # unquoted date+time pairs
+        date_calculator --time-format hour12 \"td @ 1pm\" \"td @ 3pm\"
+
+    Output format:
+        date_calculator --format short 2024-06-15 today
+
+    Custom keyword aliases (see --config):
+        date_calculator --config ~/.config/date_calculator/config.toml today 2moro
+"
+)]
 pub struct Cli {
     /// One or more date/time tokens. A single token is END (START
-    /// defaults to today); otherwise they're split evenly in half
-    /// between START and END, e.g. "2026-01-01" "2026-12-31", or
-    /// unquoted "yd" "1600" "td" "2300" (START = "yd 1600",
-    /// END = "td 2300").
+    /// defaults to today); otherwise they're split between START and
+    /// END — trying each possible split point and picking one where both
+    /// sides are valid expressions — e.g. unquoted "yd" "1600" "td"
+    /// "2300" becomes START = "yd 1600", END = "td 2300", and "today"
+    /// "last" "tue" "1500" becomes START = "today", END = "last tue 1500".
+    /// See date_expr::choose_split for the exact algorithm.
     ///
     /// `allow_hyphen_values` lets these start with `-` (e.g. "-21y",
     /// "-3d") without clap mistaking them for an option flag.
@@ -68,25 +112,13 @@ pub struct Cli {
 }
 
 impl Cli {
-    /// Resolves the `(start, end)` date expressions from whatever tokens
-    /// were passed positionally.
-    ///
-    /// A single token is END, with START defaulting to `"today"`.
-    /// Otherwise the tokens are split evenly in half — first half joined
-    /// with spaces is START, second half is END — so a two-word time
-    /// like `"1600"` can trail its date without quotes or an explicit
-    /// `at`/`@`: `["yd", "1600", "td", "2300"]` becomes
-    /// `("yd 1600", "td 2300")`. This also covers the plain two-argument
-    /// case (`["START", "END"]` splits 1-and-1) and odd counts (e.g. 3
-    /// tokens split 1-and-2, giving the extra word to END).
-    pub fn start_and_end(&self) -> (String, String) {
-        match self.dates.as_slice() {
-            [end] => ("today".to_string(), end.clone()),
-            tokens => {
-                let split = tokens.len() / 2;
-                (tokens[..split].join(" "), tokens[split..].join(" "))
-            }
-        }
+    /// The raw positional date/time tokens, unsplit. Resolving these into
+    /// a `(START, END)` pair requires a reference time and the active
+    /// keyword aliases (to validate candidate splits), which aren't
+    /// available here — see [`crate::date_expr::choose_split`], called
+    /// from `main`.
+    pub fn tokens(&self) -> &[String] {
+        &self.dates
     }
 }
 
@@ -116,20 +148,22 @@ impl From<Format> for DurationOutputFormat {
 /// Clock style used when echoing a resolved date-time back to the user.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum, Default)]
 pub enum TimeFormat {
-    /// e.g. "2026-07-08 14:30"
+    /// e.g. "Wednesday, July 08, 2026 14:30"
     #[default]
     Hour24,
-    /// e.g. "2026-07-08 2:30 PM"
+    /// e.g. "Wednesday, July 08, 2026 2:30 PM"
     Hour12,
 }
 
 impl TimeFormat {
-    /// Renders `dt` as `YYYY-MM-DD` followed by a clock time in this
-    /// format, e.g. `"2026-07-08 14:30"` or `"2026-07-08 2:30 PM"`.
+    /// Renders `dt` as a long-form date (`Weekday, Month DD, YYYY`)
+    /// followed by a clock time in this format, e.g.
+    /// `"Wednesday, July 08, 2026 14:30"` or
+    /// `"Wednesday, July 08, 2026 2:30 PM"`.
     pub fn format(self, dt: chrono::NaiveDateTime) -> String {
         match self {
-            TimeFormat::Hour24 => dt.format("%Y-%m-%d %H:%M").to_string(),
-            TimeFormat::Hour12 => dt.format("%Y-%m-%d %-I:%M %p").to_string(),
+            TimeFormat::Hour24 => dt.format("%A, %B %d, %Y %H:%M").to_string(),
+            TimeFormat::Hour12 => dt.format("%A, %B %d, %Y %-I:%M %p").to_string(),
         }
     }
 }
@@ -140,64 +174,28 @@ mod tests {
     use clap::Parser;
 
     #[test]
-    fn single_date_argument_defaults_start_to_today() {
+    fn single_date_argument_is_exposed_as_one_token() {
         let cli = Cli::parse_from(["date_calculator", "2028-04-01"]);
-        assert_eq!(
-            cli.start_and_end(),
-            ("today".to_string(), "2028-04-01".to_string())
-        );
+        assert_eq!(cli.tokens(), &["2028-04-01".to_string()]);
     }
 
     #[test]
-    fn two_date_arguments_are_start_then_end_in_order() {
-        let cli = Cli::parse_from(["date_calculator", "2026-01-01", "2028-04-01"]);
+    fn multiple_arguments_are_exposed_as_separate_tokens() {
+        let cli = Cli::parse_from(["date_calculator", "today", "last", "tue", "1500"]);
         assert_eq!(
-            cli.start_and_end(),
-            ("2026-01-01".to_string(), "2028-04-01".to_string())
+            cli.tokens(),
+            &[
+                "today".to_string(),
+                "last".to_string(),
+                "tue".to_string(),
+                "1500".to_string(),
+            ]
         );
     }
 
     #[test]
     fn single_argument_with_leading_hyphen_is_not_mistaken_for_a_flag() {
         let cli = Cli::parse_from(["date_calculator", "-21y"]);
-        assert_eq!(
-            cli.start_and_end(),
-            ("today".to_string(), "-21y".to_string())
-        );
-    }
-
-    #[test]
-    fn four_tokens_split_evenly_into_two_word_start_and_end() {
-        let cli = Cli::parse_from(["date_calculator", "yd", "1600", "td", "2300"]);
-        assert_eq!(
-            cli.start_and_end(),
-            ("yd 1600".to_string(), "td 2300".to_string())
-        );
-    }
-
-    #[test]
-    fn six_tokens_split_evenly_into_three_word_start_and_end() {
-        let cli = Cli::parse_from([
-            "date_calculator",
-            "yd",
-            "at",
-            "1600",
-            "td",
-            "at",
-            "2300",
-        ]);
-        assert_eq!(
-            cli.start_and_end(),
-            ("yd at 1600".to_string(), "td at 2300".to_string())
-        );
-    }
-
-    #[test]
-    fn odd_token_count_gives_the_extra_word_to_end() {
-        let cli = Cli::parse_from(["date_calculator", "yd", "td", "2300"]);
-        assert_eq!(
-            cli.start_and_end(),
-            ("yd".to_string(), "td 2300".to_string())
-        );
+        assert_eq!(cli.tokens(), &["-21y".to_string()]);
     }
 }

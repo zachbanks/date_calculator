@@ -54,8 +54,8 @@ fn three_unquoted_tokens_split_one_and_two() {
         .args(["--reference", "2026-07-08", "yd", "td", "2300"])
         .assert()
         .success()
-        .stdout(contains("Start: 2026-07-07 00:00"))
-        .stdout(contains("End:   2026-07-08 23:00"));
+        .stdout(contains("Start: Tuesday, July 07, 2026 00:00"))
+        .stdout(contains("End:   Wednesday, July 08, 2026 23:00"));
 }
 
 #[test]
@@ -66,8 +66,8 @@ fn four_unquoted_tokens_split_evenly_date_time_date_time() {
         .assert()
         .success()
         .stdout(contains("1 day, 7 hours (31:00:00)"))
-        .stdout(contains("Start: 2026-07-07 16:00"))
-        .stdout(contains("End:   2026-07-08 23:00"));
+        .stdout(contains("Start: Tuesday, July 07, 2026 16:00"))
+        .stdout(contains("End:   Wednesday, July 08, 2026 23:00"));
 }
 
 #[test]
@@ -211,6 +211,17 @@ fn help_flag_documents_usage() {
 }
 
 #[test]
+fn help_flag_includes_examples_section() {
+    cmd()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(contains("EXAMPLES:"))
+        .stdout(contains("date_calculator now wed"))
+        .stdout(contains("date_calculator yd 1600 td 2300"));
+}
+
+#[test]
 fn builtin_short_aliases_work_end_to_end() {
     cmd()
         .args(["--reference", "2026-07-08", "td", "tm"])
@@ -311,8 +322,8 @@ fn now_carries_the_reference_time_regression() {
         .assert()
         .success()
         .stdout(contains("2 days, 6 hours"))
-        .stdout(contains("Start: 2026-07-08 00:00"))
-        .stdout(contains("End:   2026-07-10 06:00"));
+        .stdout(contains("Start: Wednesday, July 08, 2026 00:00"))
+        .stdout(contains("End:   Friday, July 10, 2026 06:00"));
 }
 
 #[test]
@@ -327,6 +338,21 @@ fn dcalc_now_wed_the_exact_feature_request() {
         .assert()
         .success()
         .stdout(contains("7 days (7 total days)"));
+}
+
+#[test]
+fn today_last_tue_1500_the_exact_reported_bug() {
+    // Regression: "dcalc today last tue 1500" previously blind-split 4
+    // tokens as 2-and-2 ("today last" / "tue 1500"), neither of which
+    // parses, giving 'error: invalid start date "today last"'. reference
+    // 2026-07-08 is a Wednesday, so "last tue" is 2026-07-07.
+    cmd()
+        .args(["--reference", "2026-07-08", "today", "last", "tue", "1500"])
+        .assert()
+        .success()
+        .stdout(contains("9 hours"))
+        .stdout(contains("Start: Wednesday, July 08, 2026 00:00"))
+        .stdout(contains("End:   Tuesday, July 07, 2026 15:00"));
 }
 
 #[test]
@@ -359,7 +385,7 @@ fn weekday_with_time_end_to_end() {
         .args(["--reference", "2026-07-08", "now", "wed 1500"])
         .assert()
         .success()
-        .stdout(contains("End:   2026-07-15 15:00"));
+        .stdout(contains("End:   Wednesday, July 15, 2026 15:00"));
 }
 
 #[test]
@@ -368,8 +394,8 @@ fn time_aware_result_echoes_start_and_end_in_24_hour_by_default() {
         .args(["--reference", "2026-07-08", "td @ 1pm", "td @ 3pm"])
         .assert()
         .success()
-        .stdout(contains("Start: 2026-07-08 13:00"))
-        .stdout(contains("End:   2026-07-08 15:00"));
+        .stdout(contains("Start: Wednesday, July 08, 2026 13:00"))
+        .stdout(contains("End:   Wednesday, July 08, 2026 15:00"));
 }
 
 #[test]
@@ -385,8 +411,8 @@ fn time_format_flag_switches_to_12_hour_echo() {
         ])
         .assert()
         .success()
-        .stdout(contains("Start: 2026-07-08 1:00 PM"))
-        .stdout(contains("End:   2026-07-08 3:00 PM"));
+        .stdout(contains("Start: Wednesday, July 08, 2026 1:00 PM"))
+        .stdout(contains("End:   Wednesday, July 08, 2026 3:00 PM"));
 }
 
 #[test]
