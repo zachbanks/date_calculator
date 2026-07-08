@@ -162,10 +162,11 @@ pub enum OutputFormat {
 /// Renders a [`DateDiff`] as a human-readable string in the given style.
 ///
 /// When [`DateDiff::has_time`] is `false` this behaves exactly like a
-/// pure date diff (hours/minutes never appear). When it's `true`, hours
-/// and minutes are included in the breakdown, and the parenthetical total
-/// falls back from days to hours to minutes so a sub-day span isn't
-/// reported as "(0 total days)".
+/// pure date diff (hours/minutes never appear, parenthetical is always
+/// "(N total days)"). When it's `true`, hours and minutes are included in
+/// the breakdown, and the `Long` parenthetical is instead the exact
+/// elapsed span as `HH:MM:SS` (see [`format_hms`]) rather than a rounded
+/// "total N" figure.
 ///
 /// # Examples
 ///
@@ -178,14 +179,15 @@ pub enum OutputFormat {
 /// assert_eq!(format_human(&diff(start, end), OutputFormat::Long), "same day (0 total days)");
 /// ```
 pub fn format_human(d: &DateDiff, format: OutputFormat) -> String {
-    let (total_value, total_unit) = total_for_display(d);
-
     match format {
-        OutputFormat::Short => format!(
-            "{} {}",
-            format_with_commas(total_value),
-            pluralize(total_value, total_unit)
-        ),
+        OutputFormat::Short => {
+            let (total_value, total_unit) = total_for_display(d);
+            format!(
+                "{} {}",
+                format_with_commas(total_value),
+                pluralize(total_value, total_unit)
+            )
+        }
         OutputFormat::Long => {
             let all_zero = d.years == 0
                 && d.months == 0
@@ -220,25 +222,31 @@ pub fn format_human(d: &DateDiff, format: OutputFormat) -> String {
                 parts.join(", ")
             };
 
-            format!(
-                "{breakdown} ({} total {})",
-                format_with_commas(total_value),
-                pluralize(total_value, total_unit)
-            )
+            if d.has_time {
+                format!("{breakdown} ({})", format_hms(d))
+            } else {
+                let (total_value, total_unit) = total_for_display(d);
+                format!(
+                    "{breakdown} ({} total {})",
+                    format_with_commas(total_value),
+                    pluralize(total_value, total_unit)
+                )
+            }
         }
     }
 }
 
-/// Picks the parenthetical "total N units" to display.
+/// Picks the "total N units" figure for [`OutputFormat::Short`] (and, for
+/// a non-time-aware diff, the [`OutputFormat::Long`] parenthetical too).
 ///
 /// Not time-aware: always days, matching plain date-diff behavior
 /// exactly regardless of value (e.g. "(1 total day)").
 ///
 /// Time-aware: always hours (falling back to minutes only if the whole
-/// span is under an hour) — never days, even for multi-day spans. Days
-/// would round off real precision here (a 31-hour span is "1 day, 7
-/// hours"; reporting "(1 total day)" alongside that undersells it by 7
-/// hours). The exact figure is available in full via `format_hms`.
+/// span is under an hour) — never days, so e.g. Short output for a
+/// 31-hour span is "31 hours", not the rounded-off "1 day". `Long`
+/// output doesn't use this in the time-aware case at all — it shows the
+/// exact `HH:MM:SS` span via `format_hms` instead.
 fn total_for_display(d: &DateDiff) -> (i64, &'static str) {
     if !d.has_time {
         (d.total_days, "day")
@@ -428,32 +436,32 @@ mod tests {
         let diff = diff(dt(2026, 7, 7, 12, 0), dt(2026, 7, 8, 13, 0));
         assert_eq!((diff.years, diff.months, diff.days, diff.hours, diff.minutes), (0, 0, 1, 1, 0));
         assert_eq!(diff.total_hours, 25);
-        // Parenthetical is always hours (never days) for a time-aware
-        // diff, so a 25-hour span isn't undersold as "(1 total day)".
+        // Long's parenthetical is the exact HH:MM:SS span for a
+        // time-aware diff, not a rounded "total N" figure.
         assert_eq!(
             format_human(&diff, OutputFormat::Long),
-            "1 day, 1 hour (25 total hours)"
+            "1 day, 1 hour (25:00:00)"
         );
     }
 
     #[test]
-    fn sub_day_span_falls_back_to_hours_in_parenthetical() {
+    fn sub_day_span_shows_exact_hms_in_parenthetical() {
         let diff = diff(dt(2026, 7, 8, 13, 0), dt(2026, 7, 8, 15, 30));
         assert_eq!((diff.days, diff.hours, diff.minutes), (0, 2, 30));
         assert_eq!(
             format_human(&diff, OutputFormat::Long),
-            "2 hours, 30 minutes (2 total hours)"
+            "2 hours, 30 minutes (02:30:00)"
         );
         assert_eq!(format_human(&diff, OutputFormat::Short), "2 hours");
     }
 
     #[test]
-    fn sub_hour_span_falls_back_to_minutes_in_parenthetical() {
+    fn sub_hour_span_shows_exact_hms_in_parenthetical() {
         let diff = diff(dt(2026, 7, 8, 13, 0), dt(2026, 7, 8, 13, 30));
         assert_eq!((diff.hours, diff.minutes), (0, 30));
         assert_eq!(
             format_human(&diff, OutputFormat::Long),
-            "30 minutes (30 total minutes)"
+            "30 minutes (00:30:00)"
         );
         assert_eq!(format_human(&diff, OutputFormat::Short), "30 minutes");
     }
@@ -463,7 +471,7 @@ mod tests {
         let diff = diff(dt(2026, 7, 8, 13, 0), dt(2026, 7, 8, 13, 0));
         assert_eq!(
             format_human(&diff, OutputFormat::Long),
-            "same moment (0 total minutes)"
+            "same moment (00:00:00)"
         );
     }
 
@@ -471,10 +479,11 @@ mod tests {
     fn exact_day_multiple_with_time_omits_zero_hours_minutes() {
         // Exactly 1 day apart even though both have a time-of-day set.
         // Breakdown still says "1 day" (hours/minutes are 0, so omitted),
-        // but the parenthetical is hours (time-aware), not days.
+        // but the parenthetical is the exact HH:MM:SS (time-aware), not
+        // a "total days" figure.
         let diff = diff(dt(2026, 7, 7, 14, 0), dt(2026, 7, 8, 14, 0));
         assert_eq!((diff.days, diff.hours, diff.minutes), (1, 0, 0));
-        assert_eq!(format_human(&diff, OutputFormat::Long), "1 day (24 total hours)");
+        assert_eq!(format_human(&diff, OutputFormat::Long), "1 day (24:00:00)");
     }
 
     // --- Exact HH:MM:SS ---

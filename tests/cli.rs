@@ -65,18 +65,19 @@ fn four_unquoted_tokens_split_evenly_date_time_date_time() {
         .args(["--reference", "2026-07-08", "yd", "1600", "td", "2300"])
         .assert()
         .success()
-        .stdout(contains("Exact: 31:00:00"))
+        .stdout(contains("1 day, 7 hours (31:00:00)"))
         .stdout(contains("Start: 2026-07-07 16:00"))
         .stdout(contains("End:   2026-07-08 23:00"));
 }
 
 #[test]
-fn exact_hms_line_only_appears_for_time_aware_results() {
+fn exact_hms_parenthetical_only_appears_for_time_aware_results() {
     cmd()
         .args(["--reference", "2026-07-08", "2026-01-01", "2026-02-01"])
         .assert()
         .success()
-        .stdout(contains("Exact:").not());
+        .stdout(contains("total days)"))
+        .stdout(contains(":00:00").not());
 }
 
 #[test]
@@ -274,7 +275,7 @@ fn at_connector_with_24_hour_time() {
         ])
         .assert()
         .success()
-        .stdout(contains("1 day, 1 hour (25 total hours)"));
+        .stdout(contains("1 day, 1 hour (25:00:00)"));
 }
 
 #[test]
