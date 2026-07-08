@@ -105,26 +105,44 @@ pub enum OutputFormat {
 /// ```
 pub fn format_human(d: &DateDiff, format: OutputFormat) -> String {
     match format {
-        OutputFormat::Short => format!("{} {}", d.total_days, pluralize(d.total_days, "day")),
+        OutputFormat::Short => {
+            format!(
+                "{} {}",
+                format_with_commas(d.total_days),
+                pluralize(d.total_days, "day")
+            )
+        }
         OutputFormat::Long => {
             let breakdown = if d.years == 0 && d.months == 0 && d.days == 0 {
                 "same day".to_string()
             } else {
                 let mut parts = Vec::new();
                 if d.years > 0 {
-                    parts.push(format!("{} {}", d.years, pluralize(d.years, "year")));
+                    parts.push(format!(
+                        "{} {}",
+                        format_with_commas(d.years),
+                        pluralize(d.years, "year")
+                    ));
                 }
                 if d.months > 0 {
-                    parts.push(format!("{} {}", d.months, pluralize(d.months, "month")));
+                    parts.push(format!(
+                        "{} {}",
+                        format_with_commas(d.months),
+                        pluralize(d.months, "month")
+                    ));
                 }
                 if d.days > 0 || parts.is_empty() {
-                    parts.push(format!("{} {}", d.days, pluralize(d.days, "day")));
+                    parts.push(format!(
+                        "{} {}",
+                        format_with_commas(d.days),
+                        pluralize(d.days, "day")
+                    ));
                 }
                 parts.join(", ")
             };
             format!(
                 "{breakdown} ({} total {})",
-                d.total_days,
+                format_with_commas(d.total_days),
                 pluralize(d.total_days, "day")
             )
         }
@@ -138,6 +156,24 @@ fn pluralize(n: i64, singular: &str) -> String {
     } else {
         format!("{singular}s")
     }
+}
+
+/// Formats `n` with a comma every 3 digits (e.g. `7670` -> `"7,670"`).
+/// `years`/`months`/`days` rarely need it, but `total_days` regularly
+/// does for multi-decade spans.
+fn format_with_commas(n: i64) -> String {
+    let sign = if n < 0 { "-" } else { "" };
+    let digits = n.unsigned_abs().to_string();
+
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(ch);
+    }
+
+    format!("{sign}{grouped}")
 }
 
 #[cfg(test)]
@@ -228,5 +264,28 @@ mod tests {
     fn format_long_singular_units() {
         let diff = diff(d(2026, 1, 1), d(2026, 1, 2));
         assert_eq!(format_human(&diff, OutputFormat::Long), "1 day (1 total day)");
+    }
+
+    #[test]
+    fn total_days_over_a_thousand_gets_comma_grouped() {
+        // 21 years from 2005-07-08 to 2026-07-08 is 7670 total days.
+        let diff = diff(d(2005, 7, 8), d(2026, 7, 8));
+        assert_eq!(diff.total_days, 7670);
+        assert_eq!(
+            format_human(&diff, OutputFormat::Long),
+            "21 years (7,670 total days)"
+        );
+        assert_eq!(format_human(&diff, OutputFormat::Short), "7,670 days");
+    }
+
+    #[test]
+    fn comma_grouping_handles_various_magnitudes() {
+        assert_eq!(format_with_commas(0), "0");
+        assert_eq!(format_with_commas(7), "7");
+        assert_eq!(format_with_commas(999), "999");
+        assert_eq!(format_with_commas(1000), "1,000");
+        assert_eq!(format_with_commas(7670), "7,670");
+        assert_eq!(format_with_commas(1_234_567), "1,234,567");
+        assert_eq!(format_with_commas(-1234), "-1,234");
     }
 }
