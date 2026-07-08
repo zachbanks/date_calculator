@@ -48,15 +48,21 @@ appear in either order:
     2028, not 28 AD.
   If the base is omitted entirely, it defaults to today. Keyword aliases
   are user-configurable, see [Configuration](#configuration).
-- **Offset**: `[plus|minus|+|-]? <number> <day|week|month|year>(s)? [ago]?`.
-  Numbers may be digits (`2`, `+2`, `-3`) or English words (`two`,
-  `twenty-one`, `twenty one`). A trailing `ago` negates the offset.
+- **Offset**: `[plus|minus|+|-]? <number> <unit> [ago]?`. The operator
+  can be the words `plus`/`minus` or the bare symbols `+`/`-`, either as
+  their own token (`"td - 21 years"`) or glued to the number
+  (`"td -21y"`). Numbers may be digits (`2`, `+2`, `-3`) or English
+  words (`two`, `twenty-one`, `twenty one`). Units accept the full word,
+  singular or plural (`day`/`days`, `week`/`weeks`, `month`/`months`,
+  `year`/`years`) or an abbreviation (`wk`/`wks`, `mo`/`mos`,
+  `yr`/`yrs`). A trailing `ago` negates the offset.
   Compact shorthand also works: a signed number glued directly to a
-  single-letter unit, e.g. `+2w`, `-3d`, `1m`, `1y`.
+  unit with no space, e.g. `+2w`, `-3d`, `1m`, `1y`, or `-21yrs`,
+  `+2wks`, `1mos`.
 
 Examples: `"today plus 2 weeks"`, `"minus three months today"`,
 `"2 weeks ago"`, `"today plus 1 month plus 10 days"`, `"today +2w"`,
-`"today -3d"`.
+`"today -3d"`, `"td -21y"`, `"td -21yrs"`, `"td - 21 years"`.
 
 Output is colored (green result, yellow reversed-order note, red errors)
 on a real terminal, and automatically plain when piped, redirected, or
