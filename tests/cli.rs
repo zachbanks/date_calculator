@@ -316,6 +316,53 @@ fn now_carries_the_reference_time_regression() {
 }
 
 #[test]
+fn dcalc_now_wed_the_exact_feature_request() {
+    // reference 2026-07-08 is a Wednesday; bare "wed" means next
+    // Wednesday (7 days out, not today), matching the feature request:
+    // "dcalc now wed" -> time from now to next Wednesday. Both sides
+    // resolve to midnight here (--reference is date-only), so no
+    // Start/End echo is expected — just the plain day count.
+    cmd()
+        .args(["--reference", "2026-07-08", "now", "wed"])
+        .assert()
+        .success()
+        .stdout(contains("7 days (7 total days)"));
+}
+
+#[test]
+fn weekday_abbreviations_end_to_end() {
+    cmd()
+        .args(["--reference", "2026-07-08", "now", "f"])
+        .assert()
+        .success()
+        .stdout(contains("2 days (2 total days)"));
+
+    cmd()
+        .args(["--reference", "2026-07-08", "now", "monday"])
+        .assert()
+        .success()
+        .stdout(contains("5 days (5 total days)"));
+}
+
+#[test]
+fn prev_weekday_end_to_end() {
+    cmd()
+        .args(["--reference", "2026-07-08", "now", "last wed"])
+        .assert()
+        .success()
+        .stdout(contains("7 days (7 total days)"));
+}
+
+#[test]
+fn weekday_with_time_end_to_end() {
+    cmd()
+        .args(["--reference", "2026-07-08", "now", "wed 1500"])
+        .assert()
+        .success()
+        .stdout(contains("End:   2026-07-15 15:00"));
+}
+
+#[test]
 fn time_aware_result_echoes_start_and_end_in_24_hour_by_default() {
     cmd()
         .args(["--reference", "2026-07-08", "td @ 1pm", "td @ 3pm"])

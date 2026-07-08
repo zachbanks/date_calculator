@@ -61,6 +61,14 @@ appear in either order:
     2028, not 28 AD.
   If the base is omitted entirely, it defaults to today. Keyword aliases
   are user-configurable, see [Configuration](#configuration).
+  - Day of the week (`mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`, full
+    names, or single-letter `m`/`t`/`w`/`r`/`f` — `r` for thu**r**sday,
+    since `t` is Tuesday) means the *next* occurrence of that day,
+    strictly in the future — even if today already is that day, e.g.
+    bare `wed` on a Wednesday means 7 days out, not today. Prefix with
+    `next` for the same meaning explicitly, or `prev`/`previous`/`last`
+    for the most recent past occurrence instead: `"wed"`, `"next fri"`,
+    `"last mon"`.
 - **Offset**: `[plus|minus|+|-]? <number> <unit> [ago]?`. The operator
   can be the words `plus`/`minus` or the bare symbols `+`/`-`, either as
   their own token (`"td - 21 years"`) or glued to the number
@@ -76,6 +84,16 @@ appear in either order:
 Examples: `"today plus 2 weeks"`, `"minus three months today"`,
 `"2 weeks ago"`, `"today plus 1 month plus 10 days"`, `"today +2w"`,
 `"today -3d"`, `"td -21y"`, `"td -21yrs"`, `"td - 21 years"`.
+
+```bash
+$ date_calculator now wed          # time from right now to next Wednesday
+6 days, 7 hours, 26 minutes (151:26:33)
+Start: 2026-07-08 16:33
+End:   2026-07-15 00:00
+
+$ date_calculator --reference 2026-07-08 now "last fri"
+5 days (5 total days)
+```
 
 ### Time of day
 

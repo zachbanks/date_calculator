@@ -12,11 +12,20 @@
 //!    `"+2w"`/`"-3d"`/`"1m"`/`"1y"`/`"+2h"`. Each chunk is
 //!    `[operator]? number unit [ago]?`, or a single glued token
 //!    `[+-]?number[dwmyh]`.
-//! 2. A **base date**, which is either a relative keyword or an absolute
-//!    date (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`, ...). If
-//!    the base is omitted entirely, it defaults to the reference date
-//!    (normally "today"). If an absolute date omits the year, the
-//!    reference date's year is used.
+//! 2. A **base date**, which is either a relative keyword, a day of the
+//!    week (optionally with `next`/`prev`/`previous`/`last`), or an
+//!    absolute date (`2026-07-08`, `07/08/2026`, `July 8, 2026`,
+//!    `8 July`, ...). If the base is omitted entirely, it defaults to
+//!    the reference date (normally "today"). If an absolute date omits
+//!    the year, the reference date's year is used.
+//!
+//!    A bare day-of-week word or abbreviation (`"wed"`, `"w"`,
+//!    `"wednesday"`) means the *next* occurrence of that day — strictly
+//!    in the future, even if today already is that day — since no
+//!    `next`/`prev` was given. `"next wed"` is the same; `"prev wed"`/
+//!    `"previous wed"`/`"last wed"` instead mean the most recent past
+//!    occurrence. See `resolve_weekday_base`'s doc comment for the full
+//!    abbreviation table.
 //! 3. An optional **time of day**, introduced by `at` or `@`
 //!    (`"yesterday at 1200"`, `"td @ 1pm"`), in 24-hour (`14:30`, `1430`)
 //!    or 12-hour (`2pm`, `2:30pm`, `2:30 PM`) form. If omitted, the time
@@ -217,8 +226,12 @@ pub fn parse_date_expr_with_aliases(
     let (date_tokens, time_tokens) =
         split_time_tokens(&base_tokens, aliases, !offsets.is_empty());
 
-    let date_str = date_tokens.join(" ");
-    let date = parse_base_date(&date_str, reference.date(), aliases)?;
+    let date = if let Some(d) = resolve_weekday_base(&date_tokens, reference.date()) {
+        d
+    } else {
+        let date_str = date_tokens.join(" ");
+        parse_base_date(&date_str, reference.date(), aliases)?
+    };
 
     let time = if !time_tokens.is_empty() {
         let time_str = time_tokens.join(" ");
@@ -267,16 +280,17 @@ fn split_time_tokens(
         return (tokens[..pos].to_vec(), tokens[pos + 1..].to_vec());
     }
 
-    // Implicit trailing time with no connector at all, e.g. "yd 1600" or
-    // "td 2300": a single recognized keyword token immediately followed
-    // by a bare time (no colon or am/pm needed, unlike the whole-input
-    // fallback below). Restricted to a *keyword* base (rather than any
-    // date) because a bare 3-4 digit trailing token is genuinely
-    // ambiguous with a two-part absolute date like "April 2028" — a
-    // keyword is a single unambiguous token, so there's no such
-    // collision to worry about here.
+    // Implicit trailing time with no connector at all, e.g. "yd 1600",
+    // "td 2300", or "wed 1500": a single recognized keyword or weekday
+    // token immediately followed by a bare time (no colon or am/pm
+    // needed, unlike the whole-input fallback below). Restricted to a
+    // *keyword/weekday* base (rather than any date) because a bare 3-4
+    // digit trailing token is genuinely ambiguous with a two-part
+    // absolute date like "April 2028" — a keyword or weekday name is a
+    // single unambiguous token, so there's no such collision to worry
+    // about here.
     if let [base, time] = tokens
-        && aliases.get(base).is_some()
+        && (aliases.get(base).is_some() || parse_weekday_word(base).is_some())
         && parse_time_of_day(time).is_some()
     {
         return (vec![base.clone()], vec![time.clone()]);
@@ -589,6 +603,68 @@ fn shift_months(dt: NaiveDateTime, months: i64) -> Result<NaiveDateTime, DateExp
         .ok_or(DateExprError::DateOverflow)
 }
 
+/// Maps a day-of-week word or abbreviation to a [`chrono::Weekday`].
+/// Case is irrelevant since callers always pass already-lowercased tokens.
+fn parse_weekday_word(word: &str) -> Option<chrono::Weekday> {
+    use chrono::Weekday::*;
+    match word {
+        "monday" | "mon" | "m" => Some(Mon),
+        "tuesday" | "tues" | "tue" | "tu" | "t" => Some(Tue),
+        "wednesday" | "weds" | "wed" | "w" => Some(Wed),
+        "thursday" | "thurs" | "thur" | "thu" | "r" => Some(Thu),
+        "friday" | "fri" | "f" => Some(Fri),
+        "saturday" | "sat" | "sa" => Some(Sat),
+        "sunday" | "sun" | "su" => Some(Sun),
+        _ => None,
+    }
+}
+
+/// Number of days from `from` forward to the next occurrence of `target`,
+/// strictly in the future (1-7, never 0 — so if `from` is itself `target`,
+/// this returns 7, not 0). Matches "next Wednesday" meaning the coming
+/// Wednesday even when today is already Wednesday.
+fn days_until_next(from: chrono::Weekday, target: chrono::Weekday) -> i64 {
+    let diff = (target.num_days_from_monday() as i64 - from.num_days_from_monday() as i64)
+        .rem_euclid(7);
+    if diff == 0 { 7 } else { diff }
+}
+
+/// Number of days back from `from` to the most recent occurrence of
+/// `target`, strictly in the past (1-7, never 0), mirroring
+/// [`days_until_next`] for "previous"/"last".
+fn days_since_prev(from: chrono::Weekday, target: chrono::Weekday) -> i64 {
+    let diff = (from.num_days_from_monday() as i64 - target.num_days_from_monday() as i64)
+        .rem_euclid(7);
+    if diff == 0 { 7 } else { diff }
+}
+
+/// Resolves a bare day-of-week base, e.g. `"wed"` (next Wednesday, since
+/// no modifier was given), `"next wed"`, or `"prev fri"`/`"last fri"`/
+/// `"previous fri"`. Returns `None` if `tokens` doesn't match one of
+/// these shapes (including because the word isn't a day of the week at
+/// all), so the caller falls back to normal keyword/absolute-date parsing.
+fn resolve_weekday_base(tokens: &[String], today: NaiveDate) -> Option<NaiveDate> {
+    match tokens {
+        [word] => {
+            let target = parse_weekday_word(word)?;
+            Some(today + chrono::Duration::days(days_until_next(today.weekday(), target)))
+        }
+        [modifier, word] => {
+            let target = parse_weekday_word(word)?;
+            match modifier.as_str() {
+                "next" => {
+                    Some(today + chrono::Duration::days(days_until_next(today.weekday(), target)))
+                }
+                "prev" | "previous" | "last" => {
+                    Some(today - chrono::Duration::days(days_since_prev(today.weekday(), target)))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// Parses the base-date portion of an expression: either a relative
 /// keyword (resolved through `aliases`) or an absolute date, defaulting to
 /// `reference`'s year when the absolute date omits one, and defaulting to
@@ -833,6 +909,107 @@ mod tests {
         assert_eq!(
             parse_date_expr("tomorrow", reference()).unwrap(),
             d(2026, 7, 9)
+        );
+    }
+
+    // --- Day-of-week keywords ---
+    // reference() = 2026-07-08, a Wednesday.
+
+    #[test]
+    fn bare_weekday_means_next_occurrence_even_when_today_matches() {
+        // Today is Wednesday; bare "wed" still means the *next* one, not
+        // today (7 days out), per spec.
+        assert_eq!(parse_date_expr("wed", reference()).unwrap(), d(2026, 7, 15));
+        assert_eq!(
+            parse_date_expr("wednesday", reference()).unwrap(),
+            d(2026, 7, 15)
+        );
+    }
+
+    #[test]
+    fn bare_weekday_nearest_future_occurrence_for_other_days() {
+        assert_eq!(parse_date_expr("fri", reference()).unwrap(), d(2026, 7, 10));
+        assert_eq!(parse_date_expr("mon", reference()).unwrap(), d(2026, 7, 13));
+        assert_eq!(parse_date_expr("sun", reference()).unwrap(), d(2026, 7, 12));
+    }
+
+    #[test]
+    fn next_weekday_explicit_modifier() {
+        assert_eq!(
+            parse_date_expr("next wed", reference()).unwrap(),
+            d(2026, 7, 15)
+        );
+        assert_eq!(
+            parse_date_expr("next fri", reference()).unwrap(),
+            d(2026, 7, 10)
+        );
+    }
+
+    #[test]
+    fn prev_previous_last_are_equivalent_modifiers() {
+        assert_eq!(
+            parse_date_expr("prev wed", reference()).unwrap(),
+            d(2026, 7, 1)
+        );
+        assert_eq!(
+            parse_date_expr("previous wed", reference()).unwrap(),
+            d(2026, 7, 1)
+        );
+        assert_eq!(
+            parse_date_expr("last wed", reference()).unwrap(),
+            d(2026, 7, 1)
+        );
+        assert_eq!(
+            parse_date_expr("last fri", reference()).unwrap(),
+            d(2026, 7, 3)
+        );
+    }
+
+    #[test]
+    fn weekday_single_letter_and_alternate_abbreviations() {
+        assert_eq!(parse_date_expr("m", reference()).unwrap(), d(2026, 7, 13)); // Monday
+        assert_eq!(parse_date_expr("t", reference()).unwrap(), d(2026, 7, 14)); // Tuesday
+        assert_eq!(parse_date_expr("w", reference()).unwrap(), d(2026, 7, 15)); // Wednesday
+        assert_eq!(parse_date_expr("r", reference()).unwrap(), d(2026, 7, 9)); // Thursday
+        assert_eq!(parse_date_expr("f", reference()).unwrap(), d(2026, 7, 10)); // Friday
+        assert_eq!(parse_date_expr("sa", reference()).unwrap(), d(2026, 7, 11)); // Saturday
+        assert_eq!(parse_date_expr("su", reference()).unwrap(), d(2026, 7, 12)); // Sunday
+        assert_eq!(parse_date_expr("tues", reference()).unwrap(), d(2026, 7, 14));
+        assert_eq!(parse_date_expr("thu", reference()).unwrap(), d(2026, 7, 9));
+        assert_eq!(parse_date_expr("thurs", reference()).unwrap(), d(2026, 7, 9));
+    }
+
+    #[test]
+    fn weekday_combines_with_explicit_time_via_at_connector() {
+        assert_eq!(
+            parse_date_expr("wed at 3pm", reference()).unwrap(),
+            dt(2026, 7, 15, 15, 0)
+        );
+        assert_eq!(
+            parse_date_expr("next fri @ 1400", reference()).unwrap(),
+            dt(2026, 7, 10, 14, 0)
+        );
+    }
+
+    #[test]
+    fn weekday_combines_with_implicit_bare_time_no_connector() {
+        // Same convenience as "yd 1600"/"td 2300": a single weekday token
+        // followed directly by a bare time, no "at"/"@" needed.
+        assert_eq!(
+            parse_date_expr("wed 1500", reference()).unwrap(),
+            dt(2026, 7, 15, 15, 0)
+        );
+    }
+
+    #[test]
+    fn weekday_combines_with_offsets() {
+        assert_eq!(
+            parse_date_expr("next wed plus 1 week", reference()).unwrap(),
+            d(2026, 7, 22)
+        );
+        assert_eq!(
+            parse_date_expr("wed @ 2pm + 2 hours", reference()).unwrap(),
+            dt(2026, 7, 15, 16, 0)
         );
     }
 
