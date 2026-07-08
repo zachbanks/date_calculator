@@ -3,19 +3,27 @@
 use crate::duration::OutputFormat as DurationOutputFormat;
 use clap::{Parser, ValueEnum};
 
-/// Calculate the human-readable time between two dates.
+/// Calculate the human-readable time between two dates (optionally with a
+/// time of day).
 ///
 /// Accepts one date expression (END, with START defaulting to today) or
 /// two (START and END, in that order). Both accept absolute dates
 /// (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`) as well as
 /// relative expressions built from a base (`today`/`td`, `tomorrow`/`tm`/
 /// `tmrw`, `yesterday`/`yd`/`yest`, or an absolute date) and zero or more
-/// offsets (`plus 2 weeks`, `minus three months`, `10 days ago`, or
-/// compact shorthand `+2w`, `-3d`, `1m`, `1y`). Offsets and the base may
-/// appear in any order, e.g. both `"today plus 2 weeks"` and
+/// offsets (`plus 2 weeks`, `minus three months`, `10 days ago`, `+2 hours`,
+/// or compact shorthand `+2w`, `-3d`, `1m`, `1y`, `+2h`). Offsets and the
+/// base may appear in any order, e.g. both `"today plus 2 weeks"` and
 /// `"plus 2 weeks today"` work. If an absolute date omits its year, the
 /// current year is assumed. Custom keyword aliases can be added via
 /// `--config`.
+///
+/// A time of day can be attached with `at` or `@`, e.g.
+/// `"yesterday at 1200"` or `"td @ 1pm"`, in 24-hour (`14:30`, `1430`) or
+/// 12-hour (`2pm`, `2:30pm`) form; a bare time with no date (`"1pm"`)
+/// implies today. When either side has a time of day, the result includes
+/// an hours/minutes breakdown and the resolved start/end are echoed below
+/// it, formatted per `--time-format`.
 #[derive(Parser, Debug)]
 #[command(name = "date_calculator", version, about, long_about = None)]
 pub struct Cli {
@@ -35,6 +43,12 @@ pub struct Cli {
     /// How to render the result.
     #[arg(short, long, value_enum, default_value_t = Format::Long)]
     pub format: Format,
+
+    /// Clock format used when echoing resolved start/end times (only
+    /// shown when a time of day is involved). Input times of day are
+    /// always accepted in either form regardless of this setting.
+    #[arg(long, value_enum, default_value_t = TimeFormat::Hour24)]
+    pub time_format: TimeFormat,
 
     /// Treat this date (YYYY-MM-DD) as "today" instead of the real current
     /// date. Useful for scripting and testing.
@@ -83,6 +97,27 @@ impl From<Format> for DurationOutputFormat {
         match f {
             Format::Long => DurationOutputFormat::Long,
             Format::Short => DurationOutputFormat::Short,
+        }
+    }
+}
+
+/// Clock style used when echoing a resolved date-time back to the user.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum, Default)]
+pub enum TimeFormat {
+    /// e.g. "2026-07-08 14:30"
+    #[default]
+    Hour24,
+    /// e.g. "2026-07-08 2:30 PM"
+    Hour12,
+}
+
+impl TimeFormat {
+    /// Renders `dt` as `YYYY-MM-DD` followed by a clock time in this
+    /// format, e.g. `"2026-07-08 14:30"` or `"2026-07-08 2:30 PM"`.
+    pub fn format(self, dt: chrono::NaiveDateTime) -> String {
+        match self {
+            TimeFormat::Hour24 => dt.format("%Y-%m-%d %H:%M").to_string(),
+            TimeFormat::Hour12 => dt.format("%Y-%m-%d %-I:%M %p").to_string(),
         }
     }
 }

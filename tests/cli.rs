@@ -239,3 +239,83 @@ fn malformed_config_is_an_error() {
         .failure()
         .stderr(contains("invalid config"));
 }
+
+#[test]
+fn at_connector_with_24_hour_time() {
+    cmd()
+        .args([
+            "--reference",
+            "2026-07-08",
+            "yesterday at 1200",
+            "today at 1300",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("1 day, 1 hour (1 total day)"));
+}
+
+#[test]
+fn at_sign_with_12_hour_time_and_offset() {
+    // The exact example from the feature request: "td @ 1pm" is the
+    // anchor for both sides, so the "+2 hours" offset on END alone
+    // should show up as a clean "2 hours" diff.
+    cmd()
+        .args(["--reference", "2026-07-08", "td @ 1pm", "td @ 1pm + 2 hours"])
+        .assert()
+        .success()
+        .stdout(contains("2 hours"));
+}
+
+#[test]
+fn bare_time_alone_implies_today() {
+    cmd()
+        .args(["--reference", "2026-07-08", "12pm", "1pm"])
+        .assert()
+        .success()
+        .stdout(contains("1 hour"));
+}
+
+#[test]
+fn time_aware_result_echoes_start_and_end_in_24_hour_by_default() {
+    cmd()
+        .args(["--reference", "2026-07-08", "td @ 1pm", "td @ 3pm"])
+        .assert()
+        .success()
+        .stdout(contains("Start: 2026-07-08 13:00"))
+        .stdout(contains("End:   2026-07-08 15:00"));
+}
+
+#[test]
+fn time_format_flag_switches_to_12_hour_echo() {
+    cmd()
+        .args([
+            "--reference",
+            "2026-07-08",
+            "--time-format",
+            "hour12",
+            "td @ 1pm",
+            "td @ 3pm",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("Start: 2026-07-08 1:00 PM"))
+        .stdout(contains("End:   2026-07-08 3:00 PM"));
+}
+
+#[test]
+fn pure_date_result_has_no_start_end_echo() {
+    cmd()
+        .args(["--reference", "2026-07-08", "2026-01-01", "2026-02-01"])
+        .assert()
+        .success()
+        .stdout(contains("Start:").not());
+}
+
+#[test]
+fn unrecognized_time_of_day_is_an_error() {
+    cmd()
+        .args(["--reference", "2026-07-08", "today at 25:99", "today"])
+        .assert()
+        .failure()
+        .stderr(contains("could not parse \"25:99\" as a time of day"));
+}

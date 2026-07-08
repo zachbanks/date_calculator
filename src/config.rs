@@ -129,13 +129,19 @@ mod tests {
         NaiveDate::from_ymd_opt(2026, 7, 8).unwrap()
     }
 
+    /// `reference()` is a `NaiveDate`, but `parse_date_expr_with_aliases`
+    /// returns a `NaiveDateTime` (time defaults to midnight when unspecified).
+    fn midnight(date: NaiveDate) -> chrono::NaiveDateTime {
+        date.and_hms_opt(0, 0, 0).unwrap()
+    }
+
     #[test]
     fn empty_source_yields_only_builtins() {
         let aliases = load_from_str("").unwrap();
         // "td" is a built-in; resolving it should work with no config.
         assert_eq!(
             crate::date_expr::parse_date_expr_with_aliases("td", reference(), &aliases).unwrap(),
-            reference()
+            midnight(reference())
         );
     }
 
@@ -151,7 +157,7 @@ mod tests {
         assert_eq!(
             crate::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases)
                 .unwrap(),
-            reference() + chrono::Duration::days(1)
+            midnight(reference() + chrono::Duration::days(1))
         );
     }
 
@@ -166,7 +172,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             crate::date_expr::parse_date_expr_with_aliases("yh", reference(), &aliases).unwrap(),
-            reference() - chrono::Duration::days(1)
+            midnight(reference() - chrono::Duration::days(1))
         );
     }
 
@@ -197,7 +203,7 @@ mod tests {
         assert_eq!(
             crate::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases)
                 .unwrap(),
-            reference() + chrono::Duration::days(1)
+            midnight(reference() + chrono::Duration::days(1))
         );
     }
 

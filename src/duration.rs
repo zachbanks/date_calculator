@@ -1,32 +1,48 @@
-//! Calendar-aware difference between two dates, plus human-readable
+//! Calendar-aware difference between two date-times, plus human-readable
 //! formatting of that difference.
 
-use chrono::{Months, NaiveDate};
+use chrono::{Months, NaiveDateTime, NaiveTime};
 
-/// The breakdown of the time span between two dates.
+/// The breakdown of the time span between two date-times.
 ///
-/// The years/months/days fields are a *calendar* breakdown (like you'd
-/// count on a wall calendar), not a division of `total_days`. For
-/// example, Jan 1 to Mar 1 is "2 months, 0 days" even though February has
-/// 28 or 29 days.
+/// The years/months/days/hours/minutes fields are a *calendar* breakdown
+/// (like you'd count on a wall calendar and clock), not a division of
+/// `total_days`. For example, Jan 1 to Mar 1 is "2 months, 0 days" even
+/// though February has 28 or 29 days.
+///
+/// `hours`/`minutes` are only meaningful — and only ever shown by
+/// [`format_human`] — when [`DateDiff::has_time`] is `true`, i.e. at least
+/// one of the two original date-times had a non-midnight time of day.
+/// Otherwise they're always `0` and the breakdown behaves exactly like a
+/// pure date diff.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DateDiff {
     pub years: i64,
     pub months: i64,
     pub days: i64,
-    /// Total whole days between the two dates, regardless of calendar
-    /// boundaries. Always non-negative.
+    pub hours: i64,
+    pub minutes: i64,
+    /// Total whole days between the two date-times, regardless of
+    /// calendar boundaries. Always non-negative.
     pub total_days: i64,
-    /// `true` if the first date passed to [`diff`] is on or before the
-    /// second. `false` means the two arguments were in reverse
+    /// Total whole hours, same basis as `total_days`.
+    pub total_hours: i64,
+    /// Total whole minutes, same basis as `total_days`.
+    pub total_minutes: i64,
+    /// Whether either input had a non-midnight time of day. Controls
+    /// whether [`format_human`] shows hours/minutes at all.
+    pub has_time: bool,
+    /// `true` if the first date-time passed to [`diff`] is on or before
+    /// the second. `false` means the two arguments were in reverse
     /// chronological order.
     pub in_order: bool,
 }
 
 /// Computes the calendar-aware difference between `start` and `end`.
 ///
-/// Works regardless of which date is earlier; check [`DateDiff::in_order`]
-/// to see whether `start` was in fact the earlier of the two.
+/// Works regardless of which date-time is earlier; check
+/// [`DateDiff::in_order`] to see whether `start` was in fact the earlier
+/// of the two.
 ///
 /// # Examples
 ///
@@ -34,26 +50,32 @@ pub struct DateDiff {
 /// use chrono::NaiveDate;
 /// use date_calculator::duration::diff;
 ///
-/// let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
-/// let end = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+/// let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
+/// let end = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
 /// let d = diff(start, end);
 /// assert_eq!((d.years, d.months, d.days), (0, 2, 0));
 /// ```
-pub fn diff(start: NaiveDate, end: NaiveDate) -> DateDiff {
+pub fn diff(start: NaiveDateTime, end: NaiveDateTime) -> DateDiff {
     let in_order = start <= end;
     let (from, to) = if in_order { (start, end) } else { (end, start) };
 
-    let total_days = (to - from).num_days();
+    let has_time = from.time() != NaiveTime::MIN || to.time() != NaiveTime::MIN;
+
+    let total_duration = to - from;
+    let total_days = total_duration.num_days();
+    let total_hours = total_duration.num_hours();
+    let total_minutes = total_duration.num_minutes();
 
     // Greedily add as many whole years, then whole months, as possible
-    // without overshooting `to`; whatever's left is the day remainder.
-    // This mirrors the intuitive "add months, then count leftover days"
-    // mental model and, unlike a plain Y/M/D subtraction, never needs a
-    // multi-level borrow (e.g. Jan 31 -> Mar 1 is unambiguously "1 month,
-    // 1 day": Jan 31 + 1 month clamps to Feb 28, then 1 day to Mar 1).
+    // without overshooting `to`; whatever's left is the day/hour/minute
+    // remainder. This mirrors the intuitive "add months, then count
+    // leftover time" mental model and, unlike a plain subtraction, never
+    // needs a multi-level borrow (e.g. Jan 31 -> Mar 1 is unambiguously
+    // "1 month, 1 day": Jan 31 + 1 month clamps to Feb 28, then 1 day to
+    // Mar 1).
     let mut years = 0i64;
     let mut candidate = from;
-    while let Some(next) = candidate.checked_add_months(Months::new(12)) {
+    while let Some(next) = add_months(candidate, 12) {
         if next > to {
             break;
         }
@@ -62,7 +84,7 @@ pub fn diff(start: NaiveDate, end: NaiveDate) -> DateDiff {
     }
 
     let mut months = 0i64;
-    while let Some(next) = candidate.checked_add_months(Months::new(1)) {
+    while let Some(next) = add_months(candidate, 1) {
         if next > to {
             break;
         }
@@ -70,15 +92,33 @@ pub fn diff(start: NaiveDate, end: NaiveDate) -> DateDiff {
         months += 1;
     }
 
-    let days = (to - candidate).num_days();
+    let remainder = to - candidate;
+    let days = remainder.num_days();
+    let hours = remainder.num_hours() % 24;
+    let minutes = remainder.num_minutes() % 60;
 
     DateDiff {
         years,
         months,
         days,
+        hours,
+        minutes,
         total_days,
+        total_hours,
+        total_minutes,
+        has_time,
         in_order,
     }
+}
+
+/// Adds `months` (always non-negative here; only 1 or 12 are used by
+/// [`diff`]'s greedy loop) to `dt`'s date component, clamping day-of-month
+/// overflow the way `chrono::Months` does, while leaving the time of day
+/// untouched.
+fn add_months(dt: NaiveDateTime, months: i64) -> Option<NaiveDateTime> {
+    dt.date()
+        .checked_add_months(Months::new(months as u32))
+        .map(|date| date.and_time(dt.time()))
 }
 
 /// How a [`DateDiff`] should be rendered as text.
@@ -93,60 +133,93 @@ pub enum OutputFormat {
 
 /// Renders a [`DateDiff`] as a human-readable string in the given style.
 ///
+/// When [`DateDiff::has_time`] is `false` this behaves exactly like a
+/// pure date diff (hours/minutes never appear). When it's `true`, hours
+/// and minutes are included in the breakdown, and the parenthetical total
+/// falls back from days to hours to minutes so a sub-day span isn't
+/// reported as "(0 total days)".
+///
 /// # Examples
 ///
 /// ```
 /// use chrono::NaiveDate;
 /// use date_calculator::duration::{diff, format_human, OutputFormat};
 ///
-/// let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
-/// let end = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+/// let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
+/// let end = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
 /// assert_eq!(format_human(&diff(start, end), OutputFormat::Long), "same day (0 total days)");
 /// ```
 pub fn format_human(d: &DateDiff, format: OutputFormat) -> String {
+    let (total_value, total_unit) = total_for_display(d);
+
     match format {
-        OutputFormat::Short => {
-            format!(
-                "{} {}",
-                format_with_commas(d.total_days),
-                pluralize(d.total_days, "day")
-            )
-        }
+        OutputFormat::Short => format!(
+            "{} {}",
+            format_with_commas(total_value),
+            pluralize(total_value, total_unit)
+        ),
         OutputFormat::Long => {
-            let breakdown = if d.years == 0 && d.months == 0 && d.days == 0 {
-                "same day".to_string()
+            let all_zero = d.years == 0
+                && d.months == 0
+                && d.days == 0
+                && !(d.has_time && (d.hours > 0 || d.minutes > 0));
+
+            let breakdown = if all_zero {
+                if d.has_time {
+                    "same moment".to_string()
+                } else {
+                    "same day".to_string()
+                }
             } else {
                 let mut parts = Vec::new();
                 if d.years > 0 {
-                    parts.push(format!(
-                        "{} {}",
-                        format_with_commas(d.years),
-                        pluralize(d.years, "year")
-                    ));
+                    parts.push(unit_str(d.years, "year"));
                 }
                 if d.months > 0 {
-                    parts.push(format!(
-                        "{} {}",
-                        format_with_commas(d.months),
-                        pluralize(d.months, "month")
-                    ));
+                    parts.push(unit_str(d.months, "month"));
                 }
-                if d.days > 0 || parts.is_empty() {
-                    parts.push(format!(
-                        "{} {}",
-                        format_with_commas(d.days),
-                        pluralize(d.days, "day")
-                    ));
+                if d.days > 0 || (parts.is_empty() && !d.has_time) {
+                    parts.push(unit_str(d.days, "day"));
+                }
+                if d.has_time {
+                    if d.hours > 0 {
+                        parts.push(unit_str(d.hours, "hour"));
+                    }
+                    if d.minutes > 0 || parts.is_empty() {
+                        parts.push(unit_str(d.minutes, "minute"));
+                    }
                 }
                 parts.join(", ")
             };
+
             format!(
                 "{breakdown} ({} total {})",
-                format_with_commas(d.total_days),
-                pluralize(d.total_days, "day")
+                format_with_commas(total_value),
+                pluralize(total_value, total_unit)
             )
         }
     }
+}
+
+/// Picks the parenthetical "total N units" to display: days when not
+/// time-aware (matching plain date-diff behavior exactly, regardless of
+/// value) or when the span is at least a day; otherwise falls back to
+/// hours, then minutes, so a sub-day time-aware span isn't reported as a
+/// meaningless "0 total days".
+fn total_for_display(d: &DateDiff) -> (i64, &'static str) {
+    if !d.has_time || d.total_days != 0 {
+        (d.total_days, "day")
+    } else if d.total_hours != 0 {
+        (d.total_hours, "hour")
+    } else {
+        (d.total_minutes, "minute")
+    }
+}
+
+/// Formats `n` with comma grouping and a pluralized unit label, e.g.
+/// `unit_str(7670, "day")` -> `"7,670 days"`.
+fn unit_str(n: i64, singular: &str) -> String {
+    format!("{} {}", format_with_commas(n), pluralize(n, singular))
 }
 
 /// Returns `singular` or `singular` + "s" depending on `n`.
@@ -159,8 +232,8 @@ fn pluralize(n: i64, singular: &str) -> String {
 }
 
 /// Formats `n` with a comma every 3 digits (e.g. `7670` -> `"7,670"`).
-/// `years`/`months`/`days` rarely need it, but `total_days` regularly
-/// does for multi-decade spans.
+/// `years`/`months`/`days`/`hours`/`minutes` rarely need it, but
+/// `total_days` regularly does for multi-decade spans.
 fn format_with_commas(n: i64) -> String {
     let sign = if n < 0 { "-" } else { "" };
     let digits = n.unsigned_abs().to_string();
@@ -179,9 +252,20 @@ fn format_with_commas(n: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::NaiveDate;
 
-    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    fn d(y: i32, m: u32, day: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(y, m, day)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+    }
+
+    fn dt(y: i32, m: u32, day: u32, hour: u32, minute: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(y, m, day)
+            .unwrap()
+            .and_hms_opt(hour, minute, 0)
+            .unwrap()
     }
 
     #[test]
@@ -189,6 +273,7 @@ mod tests {
         let diff = diff(d(2026, 7, 8), d(2026, 7, 8));
         assert_eq!((diff.years, diff.months, diff.days, diff.total_days), (0, 0, 0, 0));
         assert!(diff.in_order);
+        assert!(!diff.has_time);
     }
 
     #[test]
@@ -287,5 +372,73 @@ mod tests {
         assert_eq!(format_with_commas(7670), "7,670");
         assert_eq!(format_with_commas(1_234_567), "1,234,567");
         assert_eq!(format_with_commas(-1234), "-1,234");
+    }
+
+    // --- Time-aware diffs ---
+
+    #[test]
+    fn time_of_day_is_ignored_when_both_are_midnight() {
+        let diff = diff(d(2026, 7, 1), d(2026, 7, 8));
+        assert!(!diff.has_time);
+        assert_eq!((diff.hours, diff.minutes), (0, 0));
+    }
+
+    #[test]
+    fn has_time_true_if_either_side_has_a_time() {
+        assert!(diff(dt(2026, 7, 1, 9, 0), d(2026, 7, 8)).has_time);
+        assert!(diff(d(2026, 7, 1), dt(2026, 7, 8, 9, 0)).has_time);
+    }
+
+    #[test]
+    fn hour_and_minute_breakdown() {
+        // 2026-07-07 12:00 -> 2026-07-08 13:00 is 1 day, 1 hour.
+        let diff = diff(dt(2026, 7, 7, 12, 0), dt(2026, 7, 8, 13, 0));
+        assert_eq!((diff.years, diff.months, diff.days, diff.hours, diff.minutes), (0, 0, 1, 1, 0));
+        assert_eq!(diff.total_hours, 25);
+        // Parenthetical prefers total_days whenever it's nonzero, even for
+        // a time-aware diff — only sub-day spans fall back to hours/minutes.
+        assert_eq!(
+            format_human(&diff, OutputFormat::Long),
+            "1 day, 1 hour (1 total day)"
+        );
+    }
+
+    #[test]
+    fn sub_day_span_falls_back_to_hours_in_parenthetical() {
+        let diff = diff(dt(2026, 7, 8, 13, 0), dt(2026, 7, 8, 15, 30));
+        assert_eq!((diff.days, diff.hours, diff.minutes), (0, 2, 30));
+        assert_eq!(
+            format_human(&diff, OutputFormat::Long),
+            "2 hours, 30 minutes (2 total hours)"
+        );
+        assert_eq!(format_human(&diff, OutputFormat::Short), "2 hours");
+    }
+
+    #[test]
+    fn sub_hour_span_falls_back_to_minutes_in_parenthetical() {
+        let diff = diff(dt(2026, 7, 8, 13, 0), dt(2026, 7, 8, 13, 30));
+        assert_eq!((diff.hours, diff.minutes), (0, 30));
+        assert_eq!(
+            format_human(&diff, OutputFormat::Long),
+            "30 minutes (30 total minutes)"
+        );
+        assert_eq!(format_human(&diff, OutputFormat::Short), "30 minutes");
+    }
+
+    #[test]
+    fn same_instant_with_time_is_same_moment() {
+        let diff = diff(dt(2026, 7, 8, 13, 0), dt(2026, 7, 8, 13, 0));
+        assert_eq!(
+            format_human(&diff, OutputFormat::Long),
+            "same moment (0 total minutes)"
+        );
+    }
+
+    #[test]
+    fn exact_day_multiple_with_time_omits_zero_hours_minutes() {
+        // Exactly 1 day apart even though both have a time-of-day set.
+        let diff = diff(dt(2026, 7, 7, 14, 0), dt(2026, 7, 8, 14, 0));
+        assert_eq!((diff.days, diff.hours, diff.minutes), (1, 0, 0));
+        assert_eq!(format_human(&diff, OutputFormat::Long), "1 day (1 total day)");
     }
 }

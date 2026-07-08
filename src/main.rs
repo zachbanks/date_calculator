@@ -5,7 +5,8 @@
 //! two (START and END). Both accept absolute forms (`2026-07-08`,
 //! `07/08/2026`, `July 8, 2026`) as well as relative expressions
 //! (`today`/`td`, `today plus 2 weeks`, `minus three months`,
-//! `10 days ago`, `+2w`, `-3d`, `1m`, `1y`). Relative keywords are
+//! `10 days ago`, `+2w`, `-3d`, `1m`, `1y`), plus an optional time of day
+//! (`yesterday at 1200`, `td @ 1pm + 2 hours`). Relative keywords are
 //! user-configurable via a TOML config file (see `--help` for the lookup
 //! path and `--config`). See `date_calculator --help` for the full
 //! grammar.
@@ -66,6 +67,12 @@ fn main() -> ExitCode {
         "{}",
         rendered.if_supports_color(Stream::Stdout, |t| t.style(Style::new().green().bold()))
     );
+
+    if result.has_time {
+        let dimmed = |s: String| s.if_supports_color(Stream::Stdout, |t| t.dimmed()).to_string();
+        println!("{}", dimmed(format!("Start: {}", cli.time_format.format(start))));
+        println!("{}", dimmed(format!("End:   {}", cli.time_format.format(end))));
+    }
 
     ExitCode::SUCCESS
 }

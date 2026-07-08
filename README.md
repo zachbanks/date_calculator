@@ -1,8 +1,8 @@
 # date_calculator
 
-A CLI that reports the human-readable time between two dates. Accepts
-absolute dates and relative, human-readable expressions for both the
-start and end date.
+A CLI that reports the human-readable time between two dates — optionally
+with a time of day. Accepts absolute dates and relative, human-readable
+expressions for both the start and end date.
 
 ## Usage
 
@@ -69,15 +69,45 @@ Examples: `"today plus 2 weeks"`, `"minus three months today"`,
 `"2 weeks ago"`, `"today plus 1 month plus 10 days"`, `"today +2w"`,
 `"today -3d"`, `"td -21y"`, `"td -21yrs"`, `"td - 21 years"`.
 
-Output is colored (green result, yellow reversed-order note, red errors)
-on a real terminal, and automatically plain when piped, redirected, or
-when `NO_COLOR` is set.
+### Time of day
+
+Attach a time with `at` or `@`: `"yesterday at 1200"`, `"td @ 1pm"`.
+Accepts 24-hour (`14:30`, `1430`) or 12-hour (`2pm`, `2:30pm`, `2:30 PM`)
+form. Offsets can include hours/minutes and combine with a time, in any
+order: `"td @ 1pm + 2 hours"`, `"td @ 1pm +30min"`. A bare time with no
+date at all (`"1pm"`, `"14:30"`) implies today. If no time is given, it
+defaults to midnight — exactly like the pre-time-of-day behavior, so
+plain date-only usage is unaffected.
+
+```bash
+$ date_calculator --reference 2026-07-08 "yesterday at 1200" today
+12 hours (12 total hours)
+Start: 2026-07-07 12:00
+End:   2026-07-08 00:00
+
+$ date_calculator --reference 2026-07-08 "td @ 1pm" "td @ 1pm + 2 hours"
+2 hours (2 total hours)
+Start: 2026-07-08 13:00
+End:   2026-07-08 15:00
+```
+
+When either side has a time of day, the breakdown includes hours/minutes
+and the resolved Start/End are echoed below it (never shown for pure-date
+diffs). `--time-format hour12` switches that echo to 12-hour clock
+(`1:00 PM` instead of `13:00`); it only affects the echoed output, not
+what's accepted as input.
+
+Output is colored (green result, dimmed Start/End, red errors) on a real
+terminal, and automatically plain when piped, redirected, or when
+`NO_COLOR` is set.
 
 ### Options
 
 - `-f, --format <long|short>` — `long` (default) shows a calendar
   breakdown plus total days, e.g. `2 years, 1 month, 4 days (761 total
   days)`. `short` shows only total days, e.g. `761 days`.
+- `--time-format <hour24|hour12>` — clock style for the Start/End echo
+  when a time of day is involved. Default `hour24`.
 - `--reference <YYYY-MM-DD>` — override what "today" resolves to.
   Useful for scripting and testing against a fixed date.
 - `--config <PATH>` — use this TOML file for keyword aliases instead of
@@ -126,10 +156,11 @@ cargo clippy --all-targets -- -D warnings
 Logic lives in a library (`src/lib.rs`) with four modules, kept
 independently testable and reusable by other front ends:
 
-- `date_expr` — parses a date expression string into a `NaiveDate`;
-  owns the `KeywordAliases` table relative keywords resolve through.
-- `duration` — computes a calendar-aware year/month/day breakdown
-  between two dates and renders it as text.
+- `date_expr` — parses a date (and optional time-of-day) expression
+  string into a `NaiveDateTime`; owns the `KeywordAliases` table
+  relative keywords resolve through.
+- `duration` — computes a calendar-aware year/month/day/hour/minute
+  breakdown between two date-times and renders it as text.
 - `config` — loads user-defined keyword aliases from a TOML file and
   layers them on top of the built-ins.
 - `cli` — clap argument definitions; resolves the 1-or-2 positional

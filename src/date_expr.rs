@@ -1,21 +1,28 @@
-//! Parsing of human-readable date expressions.
+//! Parsing of human-readable date (and optionally time) expressions.
 //!
 //! This module turns a free-form string like `"today"`, `"2026-01-01"`,
-//! `"today plus 2 weeks"`, or `"minus three months tomorrow"` into a
-//! concrete [`chrono::NaiveDate`].
+//! `"today plus 2 weeks"`, `"yesterday at 1200"`, or `"td @ 1pm + 2 hours"`
+//! into a concrete [`chrono::NaiveDateTime`].
 //!
-//! An expression is made of two independent pieces, which may be
+//! An expression is made of up to three independent pieces, which may be
 //! interleaved in any order:
 //!
 //! 1. Zero or more **offset chunks**, e.g. `"plus 2 weeks"`, `"-3 months"`,
-//!    `"two days ago"`, or compact shorthand like `"+2w"`/`"-3d"`/`"1m"`/`"1y"`.
-//!    Each chunk is `[operator]? number unit [ago]?`, or a single glued
-//!    token `[+-]?number[dwmy]`.
+//!    `"two days ago"`, `"+2 hours"`, or compact shorthand like
+//!    `"+2w"`/`"-3d"`/`"1m"`/`"1y"`/`"+2h"`. Each chunk is
+//!    `[operator]? number unit [ago]?`, or a single glued token
+//!    `[+-]?number[dwmyh]`.
 //! 2. A **base date**, which is either a relative keyword or an absolute
 //!    date (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`, ...). If
 //!    the base is omitted entirely, it defaults to the reference date
 //!    (normally "today"). If an absolute date omits the year, the
 //!    reference date's year is used.
+//! 3. An optional **time of day**, introduced by `at` or `@`
+//!    (`"yesterday at 1200"`, `"td @ 1pm"`), in 24-hour (`14:30`, `1430`)
+//!    or 12-hour (`2pm`, `2:30pm`, `2:30 PM`) form. If omitted, the time
+//!    defaults to midnight. A time with no date at all (`"1pm"` alone,
+//!    recognized by its `am`/`pm` suffix or `:` separator) implies today's
+//!    date.
 //!
 //! Relative keywords resolve through [`KeywordAliases`], which comes
 //! pre-populated with built-ins (`today`/`now`/`td`,
@@ -23,9 +30,9 @@
 //! with user-defined aliases loaded from a config file (see
 //! [`crate::config`]).
 //!
-//! Offsets are applied to the base date in the order they appear.
+//! Offsets are applied to the base date/time in the order they appear.
 
-use chrono::{Datelike, Months, NaiveDate};
+use chrono::{Datelike, Months, NaiveDate, NaiveDateTime, NaiveTime};
 use std::collections::HashMap;
 use std::fmt;
 
@@ -95,9 +102,11 @@ impl KeywordAliases {
     }
 }
 
-/// A calendar unit that an offset can be expressed in.
+/// A calendar or clock unit that an offset can be expressed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TimeUnit {
+    Minute,
+    Hour,
     Day,
     Week,
     Month,
@@ -109,6 +118,8 @@ enum TimeUnit {
 pub enum DateExprError {
     /// The base date portion of the expression could not be understood.
     UnrecognizedDate(String),
+    /// The time-of-day portion (after `at`/`@`) could not be understood.
+    UnrecognizedTime(String),
     /// An offset (e.g. adding months) pushed the date outside the range
     /// `chrono` can represent.
     DateOverflow,
@@ -120,6 +131,9 @@ impl fmt::Display for DateExprError {
             DateExprError::UnrecognizedDate(s) => {
                 write!(f, "could not parse \"{s}\" as a date")
             }
+            DateExprError::UnrecognizedTime(s) => {
+                write!(f, "could not parse \"{s}\" as a time of day")
+            }
             DateExprError::DateOverflow => {
                 write!(f, "date arithmetic overflowed the representable range")
             }
@@ -129,12 +143,14 @@ impl fmt::Display for DateExprError {
 
 impl std::error::Error for DateExprError {}
 
-/// Parses a human-readable date expression relative to `reference`.
+/// Parses a human-readable date (and optional time) expression relative to
+/// `reference`.
 ///
-/// `reference` stands in for "today" and also supplies the default year
-/// for absolute dates that omit one. Passing an explicit reference (rather
-/// than always calling [`chrono::Local::now`] internally) keeps this
-/// function pure and easy to unit test.
+/// `reference` stands in for today's date and also supplies the default
+/// year for absolute dates that omit one. Passing an explicit reference
+/// (rather than always calling [`chrono::Local::now`] internally) keeps
+/// this function pure and easy to unit test. When no time of day is given
+/// in `input`, the result defaults to midnight.
 ///
 /// # Examples
 ///
@@ -145,13 +161,17 @@ impl std::error::Error for DateExprError {}
 /// let reference = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap();
 /// assert_eq!(
 ///     parse_date_expr("today plus 2 weeks", reference).unwrap(),
-///     NaiveDate::from_ymd_opt(2026, 7, 22).unwrap()
+///     NaiveDate::from_ymd_opt(2026, 7, 22).unwrap().and_hms_opt(0, 0, 0).unwrap()
+/// );
+/// assert_eq!(
+///     parse_date_expr("today at 2pm", reference).unwrap(),
+///     NaiveDate::from_ymd_opt(2026, 7, 8).unwrap().and_hms_opt(14, 0, 0).unwrap()
 /// );
 /// ```
 ///
 /// Uses only the built-in keyword aliases. To also honor user-defined
 /// aliases (e.g. from a config file), use [`parse_date_expr_with_aliases`].
-pub fn parse_date_expr(input: &str, reference: NaiveDate) -> Result<NaiveDate, DateExprError> {
+pub fn parse_date_expr(input: &str, reference: NaiveDate) -> Result<NaiveDateTime, DateExprError> {
     parse_date_expr_with_aliases(input, reference, &KeywordAliases::default())
 }
 
@@ -161,7 +181,7 @@ pub fn parse_date_expr_with_aliases(
     input: &str,
     reference: NaiveDate,
     aliases: &KeywordAliases,
-) -> Result<NaiveDate, DateExprError> {
+) -> Result<NaiveDateTime, DateExprError> {
     let tokens: Vec<String> = input
         .to_lowercase()
         .replace(',', " ")
@@ -183,14 +203,130 @@ pub fn parse_date_expr_with_aliases(
         }
     }
 
-    let base_str = base_tokens.join(" ");
-    let mut date = parse_base_date(&base_str, reference, aliases)?;
+    let (date_tokens, time_tokens) = split_time_tokens(&base_tokens);
+
+    let date_str = date_tokens.join(" ");
+    let date = parse_base_date(&date_str, reference, aliases)?;
+
+    let time = if time_tokens.is_empty() {
+        NaiveTime::MIN
+    } else {
+        let time_str = time_tokens.join(" ");
+        parse_time_of_day(&time_str)
+            .ok_or_else(|| DateExprError::UnrecognizedTime(time_str.clone()))?
+    };
+
+    let mut dt = date.and_time(time);
 
     for (value, unit) in offsets {
-        date = apply_offset(date, value, unit)?;
+        dt = apply_offset(dt, value, unit)?;
     }
 
-    Ok(date)
+    Ok(dt)
+}
+
+/// Splits `tokens` into a date part and an optional time-of-day part.
+///
+/// If an `at` or `@` token is present, everything before it is the date
+/// and everything after it is the time (even if either side is empty —
+/// e.g. `"at 2pm"` alone means today at 2pm). Otherwise, if the whole
+/// token sequence looks like a bare time (contains `:` or ends in
+/// `am`/`pm`) and parses as one, it's treated as time-only with no date
+/// given (defaults to the reference date). A plain digit string with
+/// neither of those markers (e.g. `"1400"`) is deliberately *not* treated
+/// as a bare time here, since that would collide with bare-year parsing
+/// (`"1400"` as a year) in [`parse_base_date`].
+fn split_time_tokens(tokens: &[String]) -> (Vec<String>, Vec<String>) {
+    if let Some(pos) = tokens.iter().position(|t| t == "at" || t == "@") {
+        return (tokens[..pos].to_vec(), tokens[pos + 1..].to_vec());
+    }
+
+    if !tokens.is_empty() {
+        let joined = tokens.join(" ");
+        if looks_like_time(&joined) && parse_time_of_day(&joined).is_some() {
+            return (Vec::new(), tokens.to_vec());
+        }
+    }
+
+    (tokens.to_vec(), Vec::new())
+}
+
+/// Whether `s` has a marker that suggests it's a time of day rather than a
+/// date: a `:` separator, or an `am`/`pm` suffix.
+fn looks_like_time(s: &str) -> bool {
+    s.contains(':') || s.ends_with("am") || s.ends_with("pm")
+}
+
+/// Parses a time of day in 24-hour (`"14:30"`, `"14:30:00"`, `"1430"`) or
+/// 12-hour (`"2pm"`, `"2:30pm"`, `"2:30 pm"`) form. Whitespace anywhere in
+/// `s` is ignored, so `"2 pm"` and `"2pm"` are equivalent.
+fn parse_time_of_day(s: &str) -> Option<NaiveTime> {
+    let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.is_empty() {
+        return None;
+    }
+    parse_12_hour_time(&compact).or_else(|| parse_24_hour_time(&compact))
+}
+
+/// Parses a 12-hour time like `"2pm"`, `"2:30pm"`, `"12am"` (midnight), or
+/// `"12pm"` (noon). `s` must have no whitespace and already be lowercase.
+fn parse_12_hour_time(s: &str) -> Option<NaiveTime> {
+    let (digits, is_pm) = if let Some(rest) = s.strip_suffix("am") {
+        (rest, false)
+    } else if let Some(rest) = s.strip_suffix("pm") {
+        (rest, true)
+    } else {
+        return None;
+    };
+
+    let (hour_str, minute_str) = match digits.split_once(':') {
+        Some((h, m)) => (h, m),
+        None => (digits, "0"),
+    };
+    let hour: u32 = hour_str.parse().ok()?;
+    let minute: u32 = minute_str.parse().ok()?;
+    if !(1..=12).contains(&hour) || minute >= 60 {
+        return None;
+    }
+
+    let hour24 = match (hour, is_pm) {
+        (12, false) => 0,
+        (12, true) => 12,
+        (h, false) => h,
+        (h, true) => h + 12,
+    };
+    NaiveTime::from_hms_opt(hour24, minute, 0)
+}
+
+/// Parses a 24-hour time like `"14:30"`, `"14:30:00"`, or bare digits
+/// `"1430"`/`"930"`. `s` must have no whitespace.
+fn parse_24_hour_time(s: &str) -> Option<NaiveTime> {
+    if let Some((h, rest)) = s.split_once(':') {
+        let mut parts = rest.split(':');
+        let minute: u32 = parts.next()?.parse().ok()?;
+        let second: u32 = match parts.next() {
+            Some(sec_str) => sec_str.parse().ok()?,
+            None => 0,
+        };
+        if parts.next().is_some() {
+            return None;
+        }
+        let hour: u32 = h.parse().ok()?;
+        return NaiveTime::from_hms_opt(hour, minute, second);
+    }
+
+    if (s.len() == 3 || s.len() == 4) && s.chars().all(|c| c.is_ascii_digit()) {
+        let padded = if s.len() == 3 {
+            format!("0{s}")
+        } else {
+            s.to_string()
+        };
+        let hour: u32 = padded[0..2].parse().ok()?;
+        let minute: u32 = padded[2..4].parse().ok()?;
+        return NaiveTime::from_hms_opt(hour, minute, 0);
+    }
+
+    None
 }
 
 /// Attempts to consume a single offset chunk (`[operator]? number unit [ago]?`)
@@ -214,11 +350,12 @@ fn try_consume_offset(tokens: &[String]) -> Option<(i64, TimeUnit, usize)> {
         _ => {}
     }
 
-    // Compact shorthand, e.g. "+2w", "-3d", "1m", "1y": a single token with
-    // no space between the (optionally signed) number and a one-letter
-    // unit. Tried before the spaced-out forms since a bare "2w" would
-    // otherwise fail `parse_number_phrase` (it isn't a plain integer) and
-    // fall through anyway, but checking it first avoids that wasted work.
+    // Compact shorthand, e.g. "+2w", "-3d", "1m", "1y", "+2h": a single
+    // token with no space between the (optionally signed) number and a
+    // unit suffix. Tried before the spaced-out forms since a bare "2w"
+    // would otherwise fail `parse_number_phrase` (it isn't a plain
+    // integer) and fall through anyway, but checking it first avoids that
+    // wasted work.
     if let Some((value, unit)) = tokens.get(idx).and_then(|t| parse_compact_offset(t)) {
         idx += 1;
         let mut value = sign * value;
@@ -244,35 +381,44 @@ fn try_consume_offset(tokens: &[String]) -> Option<(i64, TimeUnit, usize)> {
     Some((value, unit, idx))
 }
 
-/// Parses a compact offset token like `"+2w"`, `"-3d"`, `"1m"`, `"1y"`, or
-/// `"-21yrs"`: an optionally-signed integer immediately followed by a unit
-/// suffix (single-letter `d`/`w`/`m`/`y`, or a longer abbreviation like
-/// `yr`/`yrs`/`wk`/`wks`/`mo`/`mos`, or the full word), with no space
-/// between them.
+/// Parses a compact offset token like `"+2w"`, `"-3d"`, `"1m"`, `"1y"`,
+/// `"+2h"`, or `"-21yrs"`: an optionally-signed integer immediately
+/// followed by a unit suffix (single-letter `d`/`w`/`m`/`y`/`h`, or a
+/// longer abbreviation like `yr`/`yrs`/`wk`/`wks`/`mo`/`mos`/`hr`/`hrs`/
+/// `min`/`mins`, or the full word), with no space between them.
 fn parse_compact_offset(token: &str) -> Option<(i64, TimeUnit)> {
     // Longest suffix first, so e.g. "yrs" is matched whole rather than
     // leaving "21yr" + a stray "s" (not that "y" vs "yr" vs "yrs" could
     // actually collide here, since none is a suffix of another, but this
     // keeps the intent explicit and future-proofs new aliases).
     const SUFFIXES: &[(&str, TimeUnit)] = &[
+        ("minutes", TimeUnit::Minute),
+        ("minute", TimeUnit::Minute),
         ("years", TimeUnit::Year),
         ("months", TimeUnit::Month),
         ("weeks", TimeUnit::Week),
+        ("hours", TimeUnit::Hour),
         ("days", TimeUnit::Day),
         ("year", TimeUnit::Year),
         ("month", TimeUnit::Month),
         ("week", TimeUnit::Week),
+        ("hour", TimeUnit::Hour),
         ("day", TimeUnit::Day),
+        ("mins", TimeUnit::Minute),
+        ("min", TimeUnit::Minute),
         ("yrs", TimeUnit::Year),
         ("mos", TimeUnit::Month),
         ("wks", TimeUnit::Week),
+        ("hrs", TimeUnit::Hour),
         ("yr", TimeUnit::Year),
         ("mo", TimeUnit::Month),
         ("wk", TimeUnit::Week),
+        ("hr", TimeUnit::Hour),
         ("y", TimeUnit::Year),
         ("m", TimeUnit::Month),
         ("w", TimeUnit::Week),
         ("d", TimeUnit::Day),
+        ("h", TimeUnit::Hour),
     ];
 
     let mut matches = SUFFIXES
@@ -342,6 +488,8 @@ fn word_to_tens(word: &str) -> Option<i64> {
 /// Maps a unit word (singular or plural) to a [`TimeUnit`].
 fn parse_unit(word: &str) -> Option<TimeUnit> {
     match word {
+        "minute" | "minutes" | "min" | "mins" => Some(TimeUnit::Minute),
+        "hour" | "hours" | "hr" | "hrs" => Some(TimeUnit::Hour),
         "day" | "days" => Some(TimeUnit::Day),
         "week" | "weeks" | "wk" | "wks" => Some(TimeUnit::Week),
         "month" | "months" | "mo" | "mos" => Some(TimeUnit::Month),
@@ -350,40 +498,52 @@ fn parse_unit(word: &str) -> Option<TimeUnit> {
     }
 }
 
-/// Applies a single signed offset to `date`, using calendar-aware
-/// arithmetic for months and years so that e.g. adding a month to
-/// January 31st lands on a valid date instead of panicking or silently
-/// wrapping.
-fn apply_offset(date: NaiveDate, value: i64, unit: TimeUnit) -> Result<NaiveDate, DateExprError> {
+/// Applies a single signed offset to `dt`, using calendar-aware arithmetic
+/// for months and years so that e.g. adding a month to January 31st lands
+/// on a valid date instead of panicking or silently wrapping. Minutes,
+/// hours, days, and weeks are exact `chrono::Duration` arithmetic.
+fn apply_offset(
+    dt: NaiveDateTime,
+    value: i64,
+    unit: TimeUnit,
+) -> Result<NaiveDateTime, DateExprError> {
     match unit {
-        TimeUnit::Day => date
+        TimeUnit::Minute => dt
+            .checked_add_signed(chrono::Duration::minutes(value))
+            .ok_or(DateExprError::DateOverflow),
+        TimeUnit::Hour => dt
+            .checked_add_signed(chrono::Duration::hours(value))
+            .ok_or(DateExprError::DateOverflow),
+        TimeUnit::Day => dt
             .checked_add_signed(chrono::Duration::days(value))
             .ok_or(DateExprError::DateOverflow),
-        TimeUnit::Week => date
+        TimeUnit::Week => dt
             .checked_add_signed(chrono::Duration::weeks(value))
             .ok_or(DateExprError::DateOverflow),
-        TimeUnit::Month => shift_months(date, value),
-        TimeUnit::Year => shift_months(date, value * 12),
+        TimeUnit::Month => shift_months(dt, value),
+        TimeUnit::Year => shift_months(dt, value * 12),
     }
 }
 
-/// Shifts `date` by `months` (positive or negative), clamping day-of-month
-/// overflow the way `chrono::Months` does (e.g. Jan 31 + 1 month -> Feb 28/29).
-fn shift_months(date: NaiveDate, months: i64) -> Result<NaiveDate, DateExprError> {
-    if months >= 0 {
-        date.checked_add_months(Months::new(months as u32))
-            .ok_or(DateExprError::DateOverflow)
+/// Shifts `dt`'s date component by `months` (positive or negative),
+/// clamping day-of-month overflow the way `chrono::Months` does (e.g.
+/// Jan 31 + 1 month -> Feb 28/29), while leaving the time-of-day untouched.
+fn shift_months(dt: NaiveDateTime, months: i64) -> Result<NaiveDateTime, DateExprError> {
+    let new_date = if months >= 0 {
+        dt.date().checked_add_months(Months::new(months as u32))
     } else {
-        date.checked_sub_months(Months::new((-months) as u32))
-            .ok_or(DateExprError::DateOverflow)
-    }
+        dt.date().checked_sub_months(Months::new((-months) as u32))
+    };
+    new_date
+        .map(|d| d.and_time(dt.time()))
+        .ok_or(DateExprError::DateOverflow)
 }
 
 /// Parses the base-date portion of an expression: either a relative
 /// keyword (resolved through `aliases`) or an absolute date, defaulting to
 /// `reference`'s year when the absolute date omits one, and defaulting to
 /// `reference` itself when the base is empty (i.e. the whole expression
-/// was just offsets).
+/// was just offsets, or just a time of day).
 fn parse_base_date(
     base: &str,
     reference: NaiveDate,
@@ -544,15 +704,28 @@ mod tests {
         NaiveDate::from_ymd_opt(2026, 7, 8).unwrap()
     }
 
-    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    /// Expected result helper: a date at midnight, since `parse_date_expr`
+    /// now returns a `NaiveDateTime`.
+    fn d(y: i32, m: u32, day: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(y, m, day)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+    }
+
+    /// Expected result helper for a date plus a time of day.
+    fn dt(y: i32, m: u32, day: u32, hour: u32, minute: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(y, m, day)
+            .unwrap()
+            .and_hms_opt(hour, minute, 0)
+            .unwrap()
     }
 
     #[test]
     fn keyword_today() {
-        assert_eq!(parse_date_expr("today", reference()).unwrap(), reference());
-        assert_eq!(parse_date_expr("Today", reference()).unwrap(), reference());
-        assert_eq!(parse_date_expr("now", reference()).unwrap(), reference());
+        assert_eq!(parse_date_expr("today", reference()).unwrap(), d(2026, 7, 8));
+        assert_eq!(parse_date_expr("Today", reference()).unwrap(), d(2026, 7, 8));
+        assert_eq!(parse_date_expr("now", reference()).unwrap(), d(2026, 7, 8));
     }
 
     #[test]
@@ -569,7 +742,7 @@ mod tests {
 
     #[test]
     fn builtin_short_aliases() {
-        assert_eq!(parse_date_expr("td", reference()).unwrap(), reference());
+        assert_eq!(parse_date_expr("td", reference()).unwrap(), d(2026, 7, 8));
         assert_eq!(parse_date_expr("yd", reference()).unwrap(), d(2026, 7, 7));
         assert_eq!(parse_date_expr("yest", reference()).unwrap(), d(2026, 7, 7));
         assert_eq!(parse_date_expr("tm", reference()).unwrap(), d(2026, 7, 9));
@@ -601,14 +774,14 @@ mod tests {
         aliases.insert("tm", RelativeDay::Today);
         assert_eq!(
             parse_date_expr_with_aliases("tm", reference(), &aliases).unwrap(),
-            reference()
+            d(2026, 7, 8)
         );
     }
 
     #[test]
     fn empty_expression_defaults_to_reference() {
-        assert_eq!(parse_date_expr("", reference()).unwrap(), reference());
-        assert_eq!(parse_date_expr("   ", reference()).unwrap(), reference());
+        assert_eq!(parse_date_expr("", reference()).unwrap(), d(2026, 7, 8));
+        assert_eq!(parse_date_expr("   ", reference()).unwrap(), d(2026, 7, 8));
     }
 
     #[test]
@@ -852,7 +1025,7 @@ mod tests {
 
     #[test]
     fn month_end_offset_clamps_like_calendar_arithmetic() {
-        let jan_31 = d(2026, 1, 31);
+        let jan_31 = d(2026, 1, 31).date();
         assert_eq!(
             parse_date_expr("2026-01-31 plus 1 month", jan_31).unwrap(),
             d(2026, 2, 28)
@@ -863,5 +1036,98 @@ mod tests {
     fn unrecognized_date_is_an_error() {
         let err = parse_date_expr("not a date", reference()).unwrap_err();
         assert_eq!(err, DateExprError::UnrecognizedDate("not a date".to_string()));
+    }
+
+    // --- Time of day ---
+
+    #[test]
+    fn at_connector_with_24_hour_time() {
+        assert_eq!(
+            parse_date_expr("yesterday at 1200", reference()).unwrap(),
+            dt(2026, 7, 7, 12, 0)
+        );
+        assert_eq!(
+            parse_date_expr("today at 14:30", reference()).unwrap(),
+            dt(2026, 7, 8, 14, 30)
+        );
+    }
+
+    #[test]
+    fn at_sign_connector_with_12_hour_time() {
+        assert_eq!(
+            parse_date_expr("td @ 1pm", reference()).unwrap(),
+            dt(2026, 7, 8, 13, 0)
+        );
+        assert_eq!(
+            parse_date_expr("td @ 1:30pm", reference()).unwrap(),
+            dt(2026, 7, 8, 13, 30)
+        );
+        assert_eq!(
+            parse_date_expr("td @ 1:30 PM", reference()).unwrap(),
+            dt(2026, 7, 8, 13, 30)
+        );
+    }
+
+    #[test]
+    fn twelve_am_and_pm_are_midnight_and_noon() {
+        assert_eq!(
+            parse_date_expr("today at 12am", reference()).unwrap(),
+            dt(2026, 7, 8, 0, 0)
+        );
+        assert_eq!(
+            parse_date_expr("today at 12pm", reference()).unwrap(),
+            dt(2026, 7, 8, 12, 0)
+        );
+    }
+
+    #[test]
+    fn time_offset_combines_with_at_connector() {
+        // "td @ 1pm + 2 hours" -> today at 1pm, plus 2 hours -> 3pm.
+        assert_eq!(
+            parse_date_expr("td @ 1pm + 2 hours", reference()).unwrap(),
+            dt(2026, 7, 8, 15, 0)
+        );
+        assert_eq!(
+            parse_date_expr("td @ 1pm +2h", reference()).unwrap(),
+            dt(2026, 7, 8, 15, 0)
+        );
+    }
+
+    #[test]
+    fn minute_offsets() {
+        assert_eq!(
+            parse_date_expr("today at 1pm plus 90 minutes", reference()).unwrap(),
+            dt(2026, 7, 8, 14, 30)
+        );
+        assert_eq!(
+            parse_date_expr("today at 1pm +30min", reference()).unwrap(),
+            dt(2026, 7, 8, 13, 30)
+        );
+    }
+
+    #[test]
+    fn bare_time_with_no_date_implies_today() {
+        assert_eq!(parse_date_expr("1pm", reference()).unwrap(), dt(2026, 7, 8, 13, 0));
+        assert_eq!(
+            parse_date_expr("14:30", reference()).unwrap(),
+            dt(2026, 7, 8, 14, 30)
+        );
+    }
+
+    #[test]
+    fn bare_digits_without_time_marker_stays_a_year_not_a_time() {
+        // "1400" alone (no ':' or am/pm, no "at"/"@") stays bare-year
+        // parsing, not a time — avoids colliding with the pre-existing
+        // bare-year behavior.
+        assert_eq!(parse_date_expr("1400", reference()).unwrap(), d(1400, 1, 1));
+    }
+
+    #[test]
+    fn unrecognized_time_is_an_error() {
+        let err = parse_date_expr("today at 25:99", reference()).unwrap_err();
+        assert_eq!(
+            err,
+            DateExprError::UnrecognizedTime("25:99".to_string())
+        );
     }
 }
