@@ -63,14 +63,6 @@ fn main() -> ExitCode {
         rendered.if_supports_color(Stream::Stdout, |t| t.style(Style::new().green().bold()))
     );
 
-    if !result.in_order {
-        println!(
-            "{}",
-            "(note: end date is before start date)"
-                .if_supports_color(Stream::Stdout, |t| t.yellow())
-        );
-    }
-
     ExitCode::SUCCESS
 }
 

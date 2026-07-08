@@ -108,12 +108,20 @@ fn short_format_flag() {
 }
 
 #[test]
-fn notes_when_end_precedes_start() {
-    cmd()
+fn order_of_arguments_does_not_change_the_result() {
+    // The result is symmetric: reversing start/end gives the same
+    // magnitude, with no note about which one came first.
+    let forward = cmd()
         .args(["--reference", "2026-07-08", "today", "yesterday"])
-        .assert()
-        .success()
-        .stdout(contains("end date is before start date"));
+        .output()
+        .unwrap();
+    let backward = cmd()
+        .args(["--reference", "2026-07-08", "yesterday", "today"])
+        .output()
+        .unwrap();
+    assert_eq!(forward.stdout, backward.stdout);
+    assert!(String::from_utf8_lossy(&forward.stdout).contains("1 day (1 total day)"));
+    assert!(!String::from_utf8_lossy(&forward.stdout).contains("note"));
 }
 
 #[test]
