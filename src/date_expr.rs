@@ -11,17 +11,89 @@
 //!    `"two days ago"`, or compact shorthand like `"+2w"`/`"-3d"`/`"1m"`/`"1y"`.
 //!    Each chunk is `[operator]? number unit [ago]?`, or a single glued
 //!    token `[+-]?number[dwmy]`.
-//! 2. A **base date**, which is either a relative keyword (`today`,
-//!    `tomorrow`, `yesterday`, `now`) or an absolute date (`2026-07-08`,
-//!    `07/08/2026`, `July 8, 2026`, `8 July`, ...). If the base is
-//!    omitted entirely, it defaults to the reference date (normally
-//!    "today"). If an absolute date omits the year, the reference date's
-//!    year is used.
+//! 2. A **base date**, which is either a relative keyword or an absolute
+//!    date (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`, ...). If
+//!    the base is omitted entirely, it defaults to the reference date
+//!    (normally "today"). If an absolute date omits the year, the
+//!    reference date's year is used.
+//!
+//! Relative keywords resolve through [`KeywordAliases`], which comes
+//! pre-populated with built-ins (`today`/`now`/`td`,
+//! `yesterday`/`yest`/`yd`, `tomorrow`/`tmrw`/`tm`) and can be extended
+//! with user-defined aliases loaded from a config file (see
+//! [`crate::config`]).
 //!
 //! Offsets are applied to the base date in the order they appear.
 
 use chrono::{Datelike, Months, NaiveDate};
+use std::collections::HashMap;
 use std::fmt;
+
+/// One of the three relative-day concepts that keyword aliases resolve to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelativeDay {
+    Today,
+    Yesterday,
+    Tomorrow,
+}
+
+impl RelativeDay {
+    /// Parses a canonical keyword name, as written on the right-hand side
+    /// of an alias in a config file (e.g. `2moro = "tomorrow"`).
+    /// Case-insensitive.
+    pub fn from_canonical_name(s: &str) -> Option<Self> {
+        match s.to_lowercase().as_str() {
+            "today" => Some(Self::Today),
+            "yesterday" => Some(Self::Yesterday),
+            "tomorrow" => Some(Self::Tomorrow),
+            _ => None,
+        }
+    }
+
+    fn resolve(self, reference: NaiveDate) -> NaiveDate {
+        match self {
+            Self::Today => reference,
+            Self::Yesterday => reference - chrono::Duration::days(1),
+            Self::Tomorrow => reference + chrono::Duration::days(1),
+        }
+    }
+}
+
+/// Maps alias words (e.g. `"today"`, `"td"`, `"tmrw"`) to the
+/// [`RelativeDay`] they stand for.
+///
+/// Pre-populated with sensible built-in aliases via [`Default`]; extend it
+/// with [`KeywordAliases::insert`] to add or override aliases (this is how
+/// user config file entries are layered on top — see [`crate::config`]).
+#[derive(Debug, Clone)]
+pub struct KeywordAliases(HashMap<String, RelativeDay>);
+
+impl Default for KeywordAliases {
+    fn default() -> Self {
+        let mut map = HashMap::new();
+        for word in ["today", "now", "td"] {
+            map.insert(word.to_string(), RelativeDay::Today);
+        }
+        for word in ["yesterday", "yest", "yd"] {
+            map.insert(word.to_string(), RelativeDay::Yesterday);
+        }
+        for word in ["tomorrow", "tmrw", "tm"] {
+            map.insert(word.to_string(), RelativeDay::Tomorrow);
+        }
+        Self(map)
+    }
+}
+
+impl KeywordAliases {
+    /// Adds a new alias, or repoints an existing one, to `keyword`.
+    pub fn insert(&mut self, alias: impl Into<String>, keyword: RelativeDay) {
+        self.0.insert(alias.into(), keyword);
+    }
+
+    fn get(&self, word: &str) -> Option<RelativeDay> {
+        self.0.get(word).copied()
+    }
+}
 
 /// A calendar unit that an offset can be expressed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +148,20 @@ impl std::error::Error for DateExprError {}
 ///     NaiveDate::from_ymd_opt(2026, 7, 22).unwrap()
 /// );
 /// ```
+///
+/// Uses only the built-in keyword aliases. To also honor user-defined
+/// aliases (e.g. from a config file), use [`parse_date_expr_with_aliases`].
 pub fn parse_date_expr(input: &str, reference: NaiveDate) -> Result<NaiveDate, DateExprError> {
+    parse_date_expr_with_aliases(input, reference, &KeywordAliases::default())
+}
+
+/// Like [`parse_date_expr`], but resolves relative keywords through a
+/// caller-supplied [`KeywordAliases`] table instead of just the built-ins.
+pub fn parse_date_expr_with_aliases(
+    input: &str,
+    reference: NaiveDate,
+    aliases: &KeywordAliases,
+) -> Result<NaiveDate, DateExprError> {
     let tokens: Vec<String> = input
         .to_lowercase()
         .replace(',', " ")
@@ -99,7 +184,7 @@ pub fn parse_date_expr(input: &str, reference: NaiveDate) -> Result<NaiveDate, D
     }
 
     let base_str = base_tokens.join(" ");
-    let mut date = parse_base_date(&base_str, reference)?;
+    let mut date = parse_base_date(&base_str, reference, aliases)?;
 
     for (value, unit) in offsets {
         date = apply_offset(date, value, unit)?;
@@ -270,25 +355,23 @@ fn shift_months(date: NaiveDate, months: i64) -> Result<NaiveDate, DateExprError
 }
 
 /// Parses the base-date portion of an expression: either a relative
-/// keyword or an absolute date, defaulting to `reference`'s year when the
-/// absolute date omits one, and defaulting to `reference` itself when the
-/// base is empty (i.e. the whole expression was just offsets).
-fn parse_base_date(base: &str, reference: NaiveDate) -> Result<NaiveDate, DateExprError> {
+/// keyword (resolved through `aliases`) or an absolute date, defaulting to
+/// `reference`'s year when the absolute date omits one, and defaulting to
+/// `reference` itself when the base is empty (i.e. the whole expression
+/// was just offsets).
+fn parse_base_date(
+    base: &str,
+    reference: NaiveDate,
+    aliases: &KeywordAliases,
+) -> Result<NaiveDate, DateExprError> {
     let trimmed = base.trim();
 
     if trimmed.is_empty() {
         return Ok(reference);
     }
 
-    match trimmed {
-        "today" | "now" => return Ok(reference),
-        "yesterday" => {
-            return Ok(reference - chrono::Duration::days(1));
-        }
-        "tomorrow" => {
-            return Ok(reference + chrono::Duration::days(1));
-        }
-        _ => {}
+    if let Some(keyword) = aliases.get(trimmed) {
+        return Ok(keyword.resolve(reference));
     }
 
     parse_absolute_date(trimmed, reference.year())
@@ -385,6 +468,44 @@ mod tests {
         assert_eq!(
             parse_date_expr("tomorrow", reference()).unwrap(),
             d(2026, 7, 9)
+        );
+    }
+
+    #[test]
+    fn builtin_short_aliases() {
+        assert_eq!(parse_date_expr("td", reference()).unwrap(), reference());
+        assert_eq!(parse_date_expr("yd", reference()).unwrap(), d(2026, 7, 7));
+        assert_eq!(parse_date_expr("yest", reference()).unwrap(), d(2026, 7, 7));
+        assert_eq!(parse_date_expr("tm", reference()).unwrap(), d(2026, 7, 9));
+        assert_eq!(parse_date_expr("tmrw", reference()).unwrap(), d(2026, 7, 9));
+    }
+
+    #[test]
+    fn short_aliases_combine_with_offsets() {
+        assert_eq!(
+            parse_date_expr("td +2w", reference()).unwrap(),
+            d(2026, 7, 22)
+        );
+    }
+
+    #[test]
+    fn user_defined_alias_is_recognized() {
+        let mut aliases = KeywordAliases::default();
+        aliases.insert("2moro", RelativeDay::Tomorrow);
+        assert_eq!(
+            parse_date_expr_with_aliases("2moro", reference(), &aliases).unwrap(),
+            d(2026, 7, 9)
+        );
+    }
+
+    #[test]
+    fn user_alias_can_override_a_builtin() {
+        let mut aliases = KeywordAliases::default();
+        // Repoint "tm" from tomorrow to today.
+        aliases.insert("tm", RelativeDay::Today);
+        assert_eq!(
+            parse_date_expr_with_aliases("tm", reference(), &aliases).unwrap(),
+            reference()
         );
     }
 

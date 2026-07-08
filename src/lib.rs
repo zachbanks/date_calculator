@@ -5,5 +5,6 @@
 //! unit tested and doc tested directly, independent of the CLI layer.
 
 pub mod cli;
+pub mod config;
 pub mod date_expr;
 pub mod duration;

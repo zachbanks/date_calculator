@@ -10,9 +10,14 @@ chrono = { version = "0.4", features = ["clock"] }
 clap = { version = "4", features = ["derive"] }
 # Terminal styling for CLI output; auto-disables on non-tty/NO_COLOR.
 owo-colors = { version = "4", features = ["supports-colors"] }
+# Deserializing the user config file.
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
 
 [dev-dependencies]
 # End-to-end testing of the compiled binary (spawns the real executable).
 assert_cmd = "2"
 # Fluent assertions used alongside assert_cmd for output matching.
 predicates = "3"
+# Scratch files for config-loading tests.
+tempfile = "3"

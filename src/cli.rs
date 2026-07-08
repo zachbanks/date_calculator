@@ -7,12 +7,13 @@ use clap::{Parser, ValueEnum};
 ///
 /// START and END accept absolute dates (`2026-07-08`, `07/08/2026`,
 /// `July 8, 2026`, `8 July`) as well as relative expressions built from a
-/// base (`today`, `tomorrow`, `yesterday`, or an absolute date) and zero or
-/// more offsets (`plus 2 weeks`, `minus three months`, `10 days ago`, or
-/// compact shorthand `+2w`, `-3d`, `1m`, `1y`).
-/// Offsets and the base may appear in any order, e.g. both
+/// base (`today`/`td`, `tomorrow`/`tm`/`tmrw`, `yesterday`/`yd`/`yest`, or
+/// an absolute date) and zero or more offsets (`plus 2 weeks`,
+/// `minus three months`, `10 days ago`, or compact shorthand `+2w`, `-3d`,
+/// `1m`, `1y`). Offsets and the base may appear in any order, e.g. both
 /// `"today plus 2 weeks"` and `"plus 2 weeks today"` work. If an absolute
-/// date omits its year, the current year is assumed.
+/// date omits its year, the current year is assumed. Custom keyword
+/// aliases can be added via `--config`.
 #[derive(Parser, Debug)]
 #[command(name = "date_calculator", version, about, long_about = None)]
 pub struct Cli {
@@ -30,6 +31,15 @@ pub struct Cli {
     /// date. Useful for scripting and testing.
     #[arg(long, value_name = "YYYY-MM-DD")]
     pub reference: Option<String>,
+
+    /// Path to a TOML file of custom date-keyword aliases, e.g.
+    /// `2moro = "tomorrow"` under an `[aliases]` table. Defaults to
+    /// $DATE_CALCULATOR_CONFIG, then
+    /// $XDG_CONFIG_HOME/date_calculator/config.toml, then
+    /// ~/.config/date_calculator/config.toml, if present. Unlike the
+    /// default lookup, a path given here must exist.
+    #[arg(long, value_name = "PATH")]
+    pub config: Option<String>,
 }
 
 /// CLI-facing mirror of [`DurationOutputFormat`].

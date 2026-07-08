@@ -33,10 +33,12 @@ $ date_calculator --format short 2024-06-15 today
 Each argument is a **base** plus zero or more **offsets**, which may
 appear in either order:
 
-- **Base**: a relative keyword (`today`, `now`, `yesterday`, `tomorrow`)
-  or an absolute date (`2026-07-08`, `07/08/2026`, `July 8, 2026`,
-  `8 July`). If the year is omitted from an absolute date, the current
-  year is assumed. If the base is omitted entirely, it defaults to today.
+- **Base**: a relative keyword — `today`/`now`/`td`,
+  `yesterday`/`yest`/`yd`, `tomorrow`/`tmrw`/`tm` — or an absolute date
+  (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`). If the year is
+  omitted from an absolute date, the current year is assumed. If the base
+  is omitted entirely, it defaults to today. Keyword aliases are
+  user-configurable, see [Configuration](#configuration).
 - **Offset**: `[plus|minus|+|-]? <number> <day|week|month|year>(s)? [ago]?`.
   Numbers may be digits (`2`, `+2`, `-3`) or English words (`two`,
   `twenty-one`, `twenty one`). A trailing `ago` negates the offset.
@@ -58,6 +60,32 @@ when `NO_COLOR` is set.
   days)`. `short` shows only total days, e.g. `761 days`.
 - `--reference <YYYY-MM-DD>` — override what "today" resolves to.
   Useful for scripting and testing against a fixed date.
+- `--config <PATH>` — use this TOML file for keyword aliases instead of
+  the default lookup path (see below). Unlike the default lookup, a path
+  given here must exist.
+
+## Configuration
+
+Relative keywords (`today`, `yesterday`, `tomorrow`) resolve through a
+table of aliases that comes pre-populated with the built-ins above. You
+can add your own, or repoint a built-in, with a TOML config file:
+
+```toml
+# ~/.config/date_calculator/config.toml
+[aliases]
+2moro = "tomorrow"
+yst = "yesterday"
+```
+
+Each value must be `"today"`, `"yesterday"`, or `"tomorrow"`
+(case-insensitive). Without `--config`, the file is looked up at:
+
+1. `$DATE_CALCULATOR_CONFIG`, if set
+2. `$XDG_CONFIG_HOME/date_calculator/config.toml`, if `XDG_CONFIG_HOME` is set
+3. `~/.config/date_calculator/config.toml`
+
+A missing file at the default location is not an error — the config file
+is entirely optional. A missing file passed explicitly via `--config` is.
 
 ## Building
 
@@ -75,12 +103,15 @@ cargo clippy --all-targets -- -D warnings
 
 ## Design
 
-Logic lives in a library (`src/lib.rs`) with three modules, kept
+Logic lives in a library (`src/lib.rs`) with four modules, kept
 independently testable and reusable by other front ends:
 
-- `date_expr` — parses a date expression string into a `NaiveDate`.
+- `date_expr` — parses a date expression string into a `NaiveDate`;
+  owns the `KeywordAliases` table relative keywords resolve through.
 - `duration` — computes a calendar-aware year/month/day breakdown
   between two dates and renders it as text.
+- `config` — loads user-defined keyword aliases from a TOML file and
+  layers them on top of the built-ins.
 - `cli` — clap argument definitions.
 
 `src/main.rs` wires the library to stdin/stdout/exit codes.

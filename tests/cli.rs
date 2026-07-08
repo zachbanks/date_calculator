@@ -9,9 +9,16 @@
 use assert_cmd::Command;
 use predicates::prelude::PredicateBooleanExt;
 use predicates::str::contains;
+use std::io::Write;
 
+/// Builds a `Command` for the compiled binary with the config-file lookup
+/// env vars cleared, so these tests aren't affected by whatever config
+/// file (if any) happens to exist on the machine running them.
 fn cmd() -> Command {
-    Command::cargo_bin("date_calculator").expect("binary should build")
+    let mut c = Command::cargo_bin("date_calculator").expect("binary should build");
+    c.env_remove("DATE_CALCULATOR_CONFIG")
+        .env_remove("XDG_CONFIG_HOME");
+    c
 }
 
 #[test]
@@ -102,4 +109,58 @@ fn help_flag_documents_usage() {
         .assert()
         .success()
         .stdout(contains("Start date expression"));
+}
+
+#[test]
+fn builtin_short_aliases_work_end_to_end() {
+    cmd()
+        .args(["--reference", "2026-07-08", "td", "tm"])
+        .assert()
+        .success()
+        .stdout(contains("1 day (1 total day)"));
+}
+
+#[test]
+fn custom_config_alias_is_honored() {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    writeln!(file, "[aliases]\n2moro = \"tomorrow\"").unwrap();
+
+    cmd()
+        .args([
+            "--config",
+            file.path().to_str().unwrap(),
+            "--reference",
+            "2026-07-08",
+            "today",
+            "2moro",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("1 day (1 total day)"));
+}
+
+#[test]
+fn missing_explicit_config_path_is_an_error() {
+    cmd()
+        .args([
+            "--config",
+            "/nonexistent/does-not-exist.toml",
+            "today",
+            "today",
+        ])
+        .assert()
+        .failure()
+        .stderr(contains("invalid config"));
+}
+
+#[test]
+fn malformed_config_is_an_error() {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    writeln!(file, "[aliases]\noops = \"nextweek\"").unwrap();
+
+    cmd()
+        .args(["--config", file.path().to_str().unwrap(), "today", "today"])
+        .assert()
+        .failure()
+        .stderr(contains("invalid config"));
 }

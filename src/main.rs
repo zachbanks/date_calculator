@@ -2,21 +2,35 @@
 //! two dates.
 //!
 //! Both dates accept absolute forms (`2026-07-08`, `07/08/2026`,
-//! `July 8, 2026`) as well as relative expressions (`today`,
+//! `July 8, 2026`) as well as relative expressions (`today`/`td`,
 //! `today plus 2 weeks`, `minus three months`, `10 days ago`, `+2w`,
-//! `-3d`, `1m`, `1y`). See
+//! `-3d`, `1m`, `1y`). Relative keywords are user-configurable via a TOML
+//! config file (see `--help` for the lookup path and `--config`). See
 //! `date_calculator --help` for the full grammar.
 
 use chrono::NaiveDate;
 use clap::Parser;
 use date_calculator::cli::Cli;
-use date_calculator::date_expr::parse_date_expr;
+use date_calculator::date_expr::parse_date_expr_with_aliases;
 use date_calculator::duration::{diff, format_human};
 use owo_colors::{OwoColorize, Stream, Style};
+use std::path::Path;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+
+    let aliases = match cli.config.as_deref() {
+        Some(path) => date_calculator::config::load_from_file(Path::new(path)),
+        None => date_calculator::config::load_default(),
+    };
+    let aliases = match aliases {
+        Ok(aliases) => aliases,
+        Err(e) => {
+            eprint_error(&format!("invalid config: {e}"));
+            return ExitCode::FAILURE;
+        }
+    };
 
     let reference = match resolve_reference(cli.reference.as_deref()) {
         Ok(date) => date,
@@ -26,7 +40,7 @@ fn main() -> ExitCode {
         }
     };
 
-    let start = match parse_date_expr(&cli.start, reference) {
+    let start = match parse_date_expr_with_aliases(&cli.start, reference, &aliases) {
         Ok(date) => date,
         Err(e) => {
             eprint_error(&format!("invalid start date \"{}\": {e}", cli.start));
@@ -34,7 +48,7 @@ fn main() -> ExitCode {
         }
     };
 
-    let end = match parse_date_expr(&cli.end, reference) {
+    let end = match parse_date_expr_with_aliases(&cli.end, reference, &aliases) {
         Ok(date) => date,
         Err(e) => {
             eprint_error(&format!("invalid end date \"{}\": {e}", cli.end));
