@@ -274,7 +274,7 @@ fn at_connector_with_24_hour_time() {
         ])
         .assert()
         .success()
-        .stdout(contains("1 day, 1 hour (1 total day)"));
+        .stdout(contains("1 day, 1 hour (25 total hours)"));
 }
 
 #[test]

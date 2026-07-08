@@ -229,13 +229,18 @@ pub fn format_human(d: &DateDiff, format: OutputFormat) -> String {
     }
 }
 
-/// Picks the parenthetical "total N units" to display: days when not
-/// time-aware (matching plain date-diff behavior exactly, regardless of
-/// value) or when the span is at least a day; otherwise falls back to
-/// hours, then minutes, so a sub-day time-aware span isn't reported as a
-/// meaningless "0 total days".
+/// Picks the parenthetical "total N units" to display.
+///
+/// Not time-aware: always days, matching plain date-diff behavior
+/// exactly regardless of value (e.g. "(1 total day)").
+///
+/// Time-aware: always hours (falling back to minutes only if the whole
+/// span is under an hour) — never days, even for multi-day spans. Days
+/// would round off real precision here (a 31-hour span is "1 day, 7
+/// hours"; reporting "(1 total day)" alongside that undersells it by 7
+/// hours). The exact figure is available in full via `format_hms`.
 fn total_for_display(d: &DateDiff) -> (i64, &'static str) {
-    if !d.has_time || d.total_days != 0 {
+    if !d.has_time {
         (d.total_days, "day")
     } else if d.total_hours != 0 {
         (d.total_hours, "hour")
@@ -423,11 +428,11 @@ mod tests {
         let diff = diff(dt(2026, 7, 7, 12, 0), dt(2026, 7, 8, 13, 0));
         assert_eq!((diff.years, diff.months, diff.days, diff.hours, diff.minutes), (0, 0, 1, 1, 0));
         assert_eq!(diff.total_hours, 25);
-        // Parenthetical prefers total_days whenever it's nonzero, even for
-        // a time-aware diff — only sub-day spans fall back to hours/minutes.
+        // Parenthetical is always hours (never days) for a time-aware
+        // diff, so a 25-hour span isn't undersold as "(1 total day)".
         assert_eq!(
             format_human(&diff, OutputFormat::Long),
-            "1 day, 1 hour (1 total day)"
+            "1 day, 1 hour (25 total hours)"
         );
     }
 
@@ -465,9 +470,11 @@ mod tests {
     #[test]
     fn exact_day_multiple_with_time_omits_zero_hours_minutes() {
         // Exactly 1 day apart even though both have a time-of-day set.
+        // Breakdown still says "1 day" (hours/minutes are 0, so omitted),
+        // but the parenthetical is hours (time-aware), not days.
         let diff = diff(dt(2026, 7, 7, 14, 0), dt(2026, 7, 8, 14, 0));
         assert_eq!((diff.days, diff.hours, diff.minutes), (1, 0, 0));
-        assert_eq!(format_human(&diff, OutputFormat::Long), "1 day (1 total day)");
+        assert_eq!(format_human(&diff, OutputFormat::Long), "1 day (24 total hours)");
     }
 
     // --- Exact HH:MM:SS ---

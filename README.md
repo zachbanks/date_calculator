@@ -102,20 +102,22 @@ Start: 2026-07-08 13:00
 End:   2026-07-08 15:00
 
 $ date_calculator --reference 2026-07-08 yd 1600 td 2300
-1 day, 7 hours (1 total day)
+1 day, 7 hours (31 total hours)
 Exact: 31:00:00
 Start: 2026-07-07 16:00
 End:   2026-07-08 23:00
 ```
 
-When either side has a time of day, the breakdown includes hours/minutes,
-an exact `HH:MM:SS` elapsed total is shown (`HH` is the *total* hours
-elapsed, not clamped to 24 — a multi-day span like the last example above
-is `31:00:00`, not `07:00:00`), and the resolved Start/End are echoed
-below it (none of this is shown for pure-date diffs). `--time-format
-hour12` switches the Start/End echo to 12-hour clock (`1:00 PM` instead
-of `13:00`); it only affects the echoed output, not what's accepted as
-input or the `Exact:` line, which is always `HH:MM:SS`.
+When either side has a time of day, the breakdown includes hours/minutes
+and the parenthetical total switches from days to hours (a 31-hour span
+reads as "(31 total hours)", not the rounded-off "(1 total day)" a plain
+date diff would show). An exact `HH:MM:SS` elapsed total is also shown
+(`HH` is uncapped, not clamped to 24), and the resolved Start/End are
+echoed below it — none of this (parenthetical-in-hours, `Exact:`,
+Start/End) is shown for pure-date diffs. `--time-format hour12` switches
+the Start/End echo to 12-hour clock (`1:00 PM` instead of `13:00`); it
+only affects the echoed output, not what's accepted as input or the
+`Exact:` line, which is always `HH:MM:SS`.
 
 Output is colored (green result, dimmed Exact/Start/End, red errors) on a
 real terminal, and automatically plain when piped, redirected, or when
