@@ -1,0 +1,474 @@
+//! Parsing of human-readable date expressions.
+//!
+//! This module turns a free-form string like `"today"`, `"2026-01-01"`,
+//! `"today plus 2 weeks"`, or `"minus three months tomorrow"` into a
+//! concrete [`chrono::NaiveDate`].
+//!
+//! An expression is made of two independent pieces, which may be
+//! interleaved in any order:
+//!
+//! 1. Zero or more **offset chunks**, e.g. `"plus 2 weeks"`, `"-3 months"`,
+//!    `"two days ago"`. Each chunk is `[operator]? number unit [ago]?`.
+//! 2. A **base date**, which is either a relative keyword (`today`,
+//!    `tomorrow`, `yesterday`, `now`) or an absolute date (`2026-07-08`,
+//!    `07/08/2026`, `July 8, 2026`, `8 July`, ...). If the base is
+//!    omitted entirely, it defaults to the reference date (normally
+//!    "today"). If an absolute date omits the year, the reference date's
+//!    year is used.
+//!
+//! Offsets are applied to the base date in the order they appear.
+
+use chrono::{Datelike, Months, NaiveDate};
+use std::fmt;
+
+/// A calendar unit that an offset can be expressed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TimeUnit {
+    Day,
+    Week,
+    Month,
+    Year,
+}
+
+/// Errors that can occur while parsing a date expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DateExprError {
+    /// The base date portion of the expression could not be understood.
+    UnrecognizedDate(String),
+    /// An offset (e.g. adding months) pushed the date outside the range
+    /// `chrono` can represent.
+    DateOverflow,
+}
+
+impl fmt::Display for DateExprError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DateExprError::UnrecognizedDate(s) => {
+                write!(f, "could not parse \"{s}\" as a date")
+            }
+            DateExprError::DateOverflow => {
+                write!(f, "date arithmetic overflowed the representable range")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DateExprError {}
+
+/// Parses a human-readable date expression relative to `reference`.
+///
+/// `reference` stands in for "today" and also supplies the default year
+/// for absolute dates that omit one. Passing an explicit reference (rather
+/// than always calling [`chrono::Local::now`] internally) keeps this
+/// function pure and easy to unit test.
+///
+/// # Examples
+///
+/// ```
+/// use chrono::NaiveDate;
+/// use date_calculator::date_expr::parse_date_expr;
+///
+/// let reference = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap();
+/// assert_eq!(
+///     parse_date_expr("today plus 2 weeks", reference).unwrap(),
+///     NaiveDate::from_ymd_opt(2026, 7, 22).unwrap()
+/// );
+/// ```
+pub fn parse_date_expr(input: &str, reference: NaiveDate) -> Result<NaiveDate, DateExprError> {
+    let tokens: Vec<String> = input
+        .to_lowercase()
+        .replace(',', " ")
+        .split_whitespace()
+        .map(String::from)
+        .collect();
+
+    let mut offsets: Vec<(i64, TimeUnit)> = Vec::new();
+    let mut base_tokens: Vec<String> = Vec::new();
+
+    let mut i = 0;
+    while i < tokens.len() {
+        if let Some((value, unit, consumed)) = try_consume_offset(&tokens[i..]) {
+            offsets.push((value, unit));
+            i += consumed;
+        } else {
+            base_tokens.push(tokens[i].clone());
+            i += 1;
+        }
+    }
+
+    let base_str = base_tokens.join(" ");
+    let mut date = parse_base_date(&base_str, reference)?;
+
+    for (value, unit) in offsets {
+        date = apply_offset(date, value, unit)?;
+    }
+
+    Ok(date)
+}
+
+/// Attempts to consume a single offset chunk (`[operator]? number unit [ago]?`)
+/// from the start of `tokens`. Returns the signed offset value, its unit,
+/// and how many tokens were consumed. Returns `None` without side effects
+/// if `tokens` doesn't start with a valid offset chunk, so the caller can
+/// fall back to treating `tokens[0]` as part of the base date.
+fn try_consume_offset(tokens: &[String]) -> Option<(i64, TimeUnit, usize)> {
+    let mut idx = 0;
+    let mut sign: i64 = 1;
+
+    match tokens.first().map(String::as_str) {
+        Some("plus") => {
+            sign = 1;
+            idx += 1;
+        }
+        Some("minus") => {
+            sign = -1;
+            idx += 1;
+        }
+        _ => {}
+    }
+
+    let (number, consumed) = parse_number_phrase(&tokens[idx..])?;
+    idx += consumed;
+
+    let unit = parse_unit(tokens.get(idx)?)?;
+    idx += 1;
+
+    let mut value = sign * number;
+    if tokens.get(idx).map(String::as_str) == Some("ago") {
+        value = -value;
+        idx += 1;
+    }
+
+    Some((value, unit, idx))
+}
+
+/// Parses a number at the start of `tokens`, as either a bare integer
+/// (`"2"`, `"+2"`, `"-3"`) or an English number word (`"two"`,
+/// `"twenty-one"`, `"twenty one"`). Returns the value and how many tokens
+/// it consumed (1, or 2 for a two-word compound like `"twenty one"`).
+fn parse_number_phrase(tokens: &[String]) -> Option<(i64, usize)> {
+    let first = tokens.first()?;
+
+    if let Ok(n) = first.parse::<i64>() {
+        return Some((n, 1));
+    }
+
+    if let Some((tens, ones)) = first.split_once('-') {
+        let tens_val = word_to_tens(tens)?;
+        let ones_val = word_to_ones(ones)?;
+        return Some((tens_val + ones_val, 1));
+    }
+
+    if let Some(tens_val) = word_to_tens(first) {
+        if let Some(ones_val) = tokens.get(1).and_then(|next| word_to_ones(next)) {
+            return Some((tens_val + ones_val, 2));
+        }
+        return Some((tens_val, 1));
+    }
+
+    word_to_ones(first).map(|n| (n, 1))
+}
+
+/// English number words from zero through twenty (inclusive), i.e. the
+/// words that stand for a complete number on their own.
+fn word_to_ones(word: &str) -> Option<i64> {
+    const ONES: &[&str] = &[
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+        "nineteen", "twenty",
+    ];
+    ONES.iter().position(|&w| w == word).map(|n| n as i64)
+}
+
+/// English tens words (twenty through ninety) that can be combined with a
+/// ones word, e.g. `"twenty" + "one"` -> 21.
+fn word_to_tens(word: &str) -> Option<i64> {
+    const TENS: &[(&str, i64)] = &[
+        ("twenty", 20),
+        ("thirty", 30),
+        ("forty", 40),
+        ("fifty", 50),
+        ("sixty", 60),
+        ("seventy", 70),
+        ("eighty", 80),
+        ("ninety", 90),
+    ];
+    TENS.iter().find(|(w, _)| *w == word).map(|(_, n)| *n)
+}
+
+/// Maps a unit word (singular or plural) to a [`TimeUnit`].
+fn parse_unit(word: &str) -> Option<TimeUnit> {
+    match word {
+        "day" | "days" => Some(TimeUnit::Day),
+        "week" | "weeks" => Some(TimeUnit::Week),
+        "month" | "months" => Some(TimeUnit::Month),
+        "year" | "years" => Some(TimeUnit::Year),
+        _ => None,
+    }
+}
+
+/// Applies a single signed offset to `date`, using calendar-aware
+/// arithmetic for months and years so that e.g. adding a month to
+/// January 31st lands on a valid date instead of panicking or silently
+/// wrapping.
+fn apply_offset(date: NaiveDate, value: i64, unit: TimeUnit) -> Result<NaiveDate, DateExprError> {
+    match unit {
+        TimeUnit::Day => date
+            .checked_add_signed(chrono::Duration::days(value))
+            .ok_or(DateExprError::DateOverflow),
+        TimeUnit::Week => date
+            .checked_add_signed(chrono::Duration::weeks(value))
+            .ok_or(DateExprError::DateOverflow),
+        TimeUnit::Month => shift_months(date, value),
+        TimeUnit::Year => shift_months(date, value * 12),
+    }
+}
+
+/// Shifts `date` by `months` (positive or negative), clamping day-of-month
+/// overflow the way `chrono::Months` does (e.g. Jan 31 + 1 month -> Feb 28/29).
+fn shift_months(date: NaiveDate, months: i64) -> Result<NaiveDate, DateExprError> {
+    if months >= 0 {
+        date.checked_add_months(Months::new(months as u32))
+            .ok_or(DateExprError::DateOverflow)
+    } else {
+        date.checked_sub_months(Months::new((-months) as u32))
+            .ok_or(DateExprError::DateOverflow)
+    }
+}
+
+/// Parses the base-date portion of an expression: either a relative
+/// keyword or an absolute date, defaulting to `reference`'s year when the
+/// absolute date omits one, and defaulting to `reference` itself when the
+/// base is empty (i.e. the whole expression was just offsets).
+fn parse_base_date(base: &str, reference: NaiveDate) -> Result<NaiveDate, DateExprError> {
+    let trimmed = base.trim();
+
+    if trimmed.is_empty() {
+        return Ok(reference);
+    }
+
+    match trimmed {
+        "today" | "now" => return Ok(reference),
+        "yesterday" => {
+            return Ok(reference - chrono::Duration::days(1));
+        }
+        "tomorrow" => {
+            return Ok(reference + chrono::Duration::days(1));
+        }
+        _ => {}
+    }
+
+    parse_absolute_date(trimmed, reference.year())
+        .ok_or_else(|| DateExprError::UnrecognizedDate(base.to_string()))
+}
+
+/// Tries a series of common date formats against `s`, first with an
+/// explicit year and then, for formats that omit one, appending
+/// `default_year`.
+fn parse_absolute_date(s: &str, default_year: i32) -> Option<NaiveDate> {
+    // `s` arrives lowercased (from the tokenizer in `parse_date_expr`), but
+    // chrono's textual month specifiers (%B/%b) expect title case, e.g.
+    // "July" rather than "july". Title-casing is a no-op for purely
+    // numeric formats like "2026-07-08".
+    let titled = titlecase(s);
+
+    const WITH_YEAR: &[&str] = &[
+        "%Y-%m-%d",
+        "%m/%d/%Y",
+        "%m-%d-%Y",
+        "%B %d, %Y",
+        "%B %d %Y",
+        "%b %d, %Y",
+        "%b %d %Y",
+        "%d %B %Y",
+        "%d %b %Y",
+    ];
+    for fmt in WITH_YEAR {
+        if let Ok(d) = NaiveDate::parse_from_str(&titled, fmt) {
+            return Some(d);
+        }
+    }
+
+    // Formats without a year: append `default_year` in whichever
+    // separator style matches the format being attempted.
+    let candidates: [(String, &str); 6] = [
+        (format!("{titled}/{default_year}"), "%m/%d/%Y"),
+        (format!("{titled}-{default_year}"), "%m-%d-%Y"),
+        (format!("{titled} {default_year}"), "%B %d %Y"),
+        (format!("{titled} {default_year}"), "%b %d %Y"),
+        (format!("{titled} {default_year}"), "%d %B %Y"),
+        (format!("{titled} {default_year}"), "%d %b %Y"),
+    ];
+    for (candidate, fmt) in candidates {
+        if let Ok(d) = NaiveDate::parse_from_str(&candidate, fmt) {
+            return Some(d);
+        }
+    }
+
+    None
+}
+
+/// Capitalizes the first letter of each whitespace-separated word.
+fn titlecase(s: &str) -> String {
+    s.split_whitespace()
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fixed reference date used throughout these tests so results are
+    /// deterministic regardless of when the test suite runs.
+    fn reference() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 7, 8).unwrap()
+    }
+
+    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    #[test]
+    fn keyword_today() {
+        assert_eq!(parse_date_expr("today", reference()).unwrap(), reference());
+        assert_eq!(parse_date_expr("Today", reference()).unwrap(), reference());
+        assert_eq!(parse_date_expr("now", reference()).unwrap(), reference());
+    }
+
+    #[test]
+    fn keyword_yesterday_and_tomorrow() {
+        assert_eq!(
+            parse_date_expr("yesterday", reference()).unwrap(),
+            d(2026, 7, 7)
+        );
+        assert_eq!(
+            parse_date_expr("tomorrow", reference()).unwrap(),
+            d(2026, 7, 9)
+        );
+    }
+
+    #[test]
+    fn empty_expression_defaults_to_reference() {
+        assert_eq!(parse_date_expr("", reference()).unwrap(), reference());
+        assert_eq!(parse_date_expr("   ", reference()).unwrap(), reference());
+    }
+
+    #[test]
+    fn absolute_iso_date() {
+        assert_eq!(
+            parse_date_expr("2026-01-01", reference()).unwrap(),
+            d(2026, 1, 1)
+        );
+    }
+
+    #[test]
+    fn absolute_date_missing_year_uses_reference_year() {
+        assert_eq!(
+            parse_date_expr("03/05", reference()).unwrap(),
+            d(2026, 3, 5)
+        );
+        assert_eq!(
+            parse_date_expr("March 5", reference()).unwrap(),
+            d(2026, 3, 5)
+        );
+        assert_eq!(
+            parse_date_expr("5 March", reference()).unwrap(),
+            d(2026, 3, 5)
+        );
+    }
+
+    #[test]
+    fn absolute_date_with_explicit_year() {
+        assert_eq!(
+            parse_date_expr("March 5, 2020", reference()).unwrap(),
+            d(2020, 3, 5)
+        );
+        assert_eq!(
+            parse_date_expr("07/08/2020", reference()).unwrap(),
+            d(2020, 7, 8)
+        );
+    }
+
+    #[test]
+    fn numeric_offset_with_symbol() {
+        assert_eq!(
+            parse_date_expr("today +2 weeks", reference()).unwrap(),
+            d(2026, 7, 22)
+        );
+        assert_eq!(
+            parse_date_expr("today -10 days", reference()).unwrap(),
+            d(2026, 6, 28)
+        );
+    }
+
+    #[test]
+    fn worded_offset_plus_minus() {
+        assert_eq!(
+            parse_date_expr("today plus two weeks", reference()).unwrap(),
+            d(2026, 7, 22)
+        );
+        assert_eq!(
+            parse_date_expr("today minus three months", reference()).unwrap(),
+            d(2026, 4, 8)
+        );
+        assert_eq!(
+            parse_date_expr("plus two days today", reference()).unwrap(),
+            d(2026, 7, 10)
+        );
+    }
+
+    #[test]
+    fn offset_with_ago_suffix() {
+        assert_eq!(
+            parse_date_expr("2 weeks ago", reference()).unwrap(),
+            d(2026, 6, 24)
+        );
+        assert_eq!(
+            parse_date_expr("three months ago", reference()).unwrap(),
+            d(2026, 4, 8)
+        );
+    }
+
+    #[test]
+    fn compound_number_words() {
+        assert_eq!(
+            parse_date_expr("today plus twenty one days", reference()).unwrap(),
+            d(2026, 7, 29)
+        );
+        assert_eq!(
+            parse_date_expr("today plus twenty-one days", reference()).unwrap(),
+            d(2026, 7, 29)
+        );
+    }
+
+    #[test]
+    fn multiple_offsets_apply_in_order() {
+        assert_eq!(
+            parse_date_expr("today plus 1 month plus 10 days", reference()).unwrap(),
+            d(2026, 8, 18)
+        );
+    }
+
+    #[test]
+    fn month_end_offset_clamps_like_calendar_arithmetic() {
+        let jan_31 = d(2026, 1, 31);
+        assert_eq!(
+            parse_date_expr("2026-01-31 plus 1 month", jan_31).unwrap(),
+            d(2026, 2, 28)
+        );
+    }
+
+    #[test]
+    fn unrecognized_date_is_an_error() {
+        let err = parse_date_expr("not a date", reference()).unwrap_err();
+        assert_eq!(err, DateExprError::UnrecognizedDate("not a date".to_string()));
+    }
+}
