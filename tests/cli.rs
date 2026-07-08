@@ -65,8 +65,18 @@ fn four_unquoted_tokens_split_evenly_date_time_date_time() {
         .args(["--reference", "2026-07-08", "yd", "1600", "td", "2300"])
         .assert()
         .success()
+        .stdout(contains("Exact: 31:00:00"))
         .stdout(contains("Start: 2026-07-07 16:00"))
         .stdout(contains("End:   2026-07-08 23:00"));
+}
+
+#[test]
+fn exact_hms_line_only_appears_for_time_aware_results() {
+    cmd()
+        .args(["--reference", "2026-07-08", "2026-01-01", "2026-02-01"])
+        .assert()
+        .success()
+        .stdout(contains("Exact:").not());
 }
 
 #[test]

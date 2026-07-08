@@ -15,7 +15,7 @@ use chrono::NaiveDate;
 use clap::Parser;
 use date_calculator::cli::Cli;
 use date_calculator::date_expr::parse_date_expr_with_aliases;
-use date_calculator::duration::{diff, format_human};
+use date_calculator::duration::{diff, format_hms, format_human};
 use owo_colors::{OwoColorize, Stream, Style};
 use std::path::Path;
 use std::process::ExitCode;
@@ -70,6 +70,7 @@ fn main() -> ExitCode {
 
     if result.has_time {
         let dimmed = |s: String| s.if_supports_color(Stream::Stdout, |t| t.dimmed()).to_string();
+        println!("{}", dimmed(format!("Exact: {}", format_hms(&result))));
         println!("{}", dimmed(format!("Start: {}", cli.time_format.format(start))));
         println!("{}", dimmed(format!("End:   {}", cli.time_format.format(end))));
     }

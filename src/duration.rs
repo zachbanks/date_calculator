@@ -29,6 +29,10 @@ pub struct DateDiff {
     pub total_hours: i64,
     /// Total whole minutes, same basis as `total_days`.
     pub total_minutes: i64,
+    /// Total whole seconds, same basis as `total_days`. This is the
+    /// exact elapsed span with nothing discarded — the source for
+    /// [`format_hms`]'s `HH:MM:SS` rendering.
+    pub total_seconds: i64,
     /// Whether either input had a non-midnight time of day. Controls
     /// whether [`format_human`] shows hours/minutes at all.
     pub has_time: bool,
@@ -65,6 +69,7 @@ pub fn diff(start: NaiveDateTime, end: NaiveDateTime) -> DateDiff {
     let total_days = total_duration.num_days();
     let total_hours = total_duration.num_hours();
     let total_minutes = total_duration.num_minutes();
+    let total_seconds = total_duration.num_seconds();
 
     // Greedily add as many whole years, then whole months, as possible
     // without overshooting `to`; whatever's left is the day/hour/minute
@@ -106,9 +111,32 @@ pub fn diff(start: NaiveDateTime, end: NaiveDateTime) -> DateDiff {
         total_days,
         total_hours,
         total_minutes,
+        total_seconds,
         has_time,
         in_order,
     }
+}
+
+/// Renders the exact elapsed span as `HH:MM:SS`, e.g. `1 day, 7 hours` ->
+/// `"31:00:00"`. `HH` is the *total* elapsed hours (not clamped to 24), so
+/// it grows past two digits for spans over ~4 days rather than losing
+/// precision.
+///
+/// # Examples
+///
+/// ```
+/// use chrono::NaiveDate;
+/// use date_calculator::duration::{diff, format_hms};
+///
+/// let start = NaiveDate::from_ymd_opt(2026, 7, 7).unwrap().and_hms_opt(16, 0, 0).unwrap();
+/// let end = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap().and_hms_opt(23, 0, 0).unwrap();
+/// assert_eq!(format_hms(&diff(start, end)), "31:00:00");
+/// ```
+pub fn format_hms(d: &DateDiff) -> String {
+    let hours = d.total_seconds / 3600;
+    let minutes = (d.total_seconds % 3600) / 60;
+    let seconds = d.total_seconds % 60;
+    format!("{hours:02}:{minutes:02}:{seconds:02}")
 }
 
 /// Adds `months` (always non-negative here; only 1 or 12 are used by
@@ -440,5 +468,47 @@ mod tests {
         let diff = diff(dt(2026, 7, 7, 14, 0), dt(2026, 7, 8, 14, 0));
         assert_eq!((diff.days, diff.hours, diff.minutes), (1, 0, 0));
         assert_eq!(format_human(&diff, OutputFormat::Long), "1 day (1 total day)");
+    }
+
+    // --- Exact HH:MM:SS ---
+
+    #[test]
+    fn format_hms_matches_yd_1600_td_2300_example() {
+        // 1 day, 7 hours -> 31 total hours.
+        let diff = diff(dt(2026, 7, 7, 16, 0), dt(2026, 7, 8, 23, 0));
+        assert_eq!(format_hms(&diff), "31:00:00");
+    }
+
+    #[test]
+    fn format_hms_sub_hour_span() {
+        let diff = diff(dt(2026, 7, 8, 13, 0), dt(2026, 7, 8, 13, 30));
+        assert_eq!(format_hms(&diff), "00:30:00");
+    }
+
+    #[test]
+    fn format_hms_includes_seconds() {
+        let start = NaiveDate::from_ymd_opt(2026, 7, 8)
+            .unwrap()
+            .and_hms_opt(13, 0, 0)
+            .unwrap();
+        let end = NaiveDate::from_ymd_opt(2026, 7, 8)
+            .unwrap()
+            .and_hms_opt(13, 30, 45)
+            .unwrap();
+        let diff = diff(start, end);
+        assert_eq!(format_hms(&diff), "00:30:45");
+    }
+
+    #[test]
+    fn format_hms_zero_is_all_zero() {
+        let diff = diff(d(2026, 7, 8), d(2026, 7, 8));
+        assert_eq!(format_hms(&diff), "00:00:00");
+    }
+
+    #[test]
+    fn format_hms_multi_day_span_grows_past_two_digit_hours() {
+        // 21 years apart -> total hours in the hundreds of thousands.
+        let diff = diff(d(2005, 7, 8), d(2026, 7, 8));
+        assert_eq!(format_hms(&diff), format!("{}:00:00", diff.total_hours));
     }
 }
