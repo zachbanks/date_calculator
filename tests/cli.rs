@@ -48,12 +48,25 @@ fn zero_arguments_is_a_clean_usage_error() {
 }
 
 #[test]
-fn three_arguments_is_a_clean_usage_error() {
+fn three_unquoted_tokens_split_one_and_two() {
+    // Odd token count: START gets 1 token, END gets the remaining 2.
     cmd()
-        .args(["a", "b", "c"])
+        .args(["--reference", "2026-07-08", "yd", "td", "2300"])
         .assert()
-        .failure()
-        .stderr(contains("unexpected value"));
+        .success()
+        .stdout(contains("Start: 2026-07-07 00:00"))
+        .stdout(contains("End:   2026-07-08 23:00"));
+}
+
+#[test]
+fn four_unquoted_tokens_split_evenly_date_time_date_time() {
+    // The exact example from the feature request: no quotes, no "at"/"@".
+    cmd()
+        .args(["--reference", "2026-07-08", "yd", "1600", "td", "2300"])
+        .assert()
+        .success()
+        .stdout(contains("Start: 2026-07-07 16:00"))
+        .stdout(contains("End:   2026-07-08 23:00"));
 }
 
 #[test]

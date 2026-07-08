@@ -16,6 +16,11 @@ With one date argument, START defaults to today. Installed globally as
 `/usr/bin` on `PATH`). Not named `dc` — that's already the system's
 arbitrary-precision calculator at `/usr/bin/dc`.
 
+Each of START and END can be one quoted argument, or spread across
+several unquoted words — the words are split evenly in half between
+START and END, so `yd 1600 td 2300` needs no quotes at all (see
+[Time of day](#time-of-day)).
+
 ```bash
 $ date_calculator 2026-01-01 2026-07-08
 6 months, 7 days (188 total days)
@@ -79,6 +84,10 @@ date at all (`"1pm"`, `"14:30"`) implies today. If no time is given, it
 defaults to midnight — exactly like the pre-time-of-day behavior, so
 plain date-only usage is unaffected.
 
+A single keyword (`td`, `yd`, `tm`, ...) immediately followed by a bare
+time needs no `at`/`@` at all, which combines with the even-split
+argument rule above to allow a fully unquoted, no-punctuation form:
+
 ```bash
 $ date_calculator --reference 2026-07-08 "yesterday at 1200" today
 12 hours (12 total hours)
@@ -89,6 +98,11 @@ $ date_calculator --reference 2026-07-08 "td @ 1pm" "td @ 1pm + 2 hours"
 2 hours (2 total hours)
 Start: 2026-07-08 13:00
 End:   2026-07-08 15:00
+
+$ date_calculator --reference 2026-07-08 yd 1600 td 2300
+1 day, 7 hours (1 total day)
+Start: 2026-07-07 16:00
+End:   2026-07-08 23:00
 ```
 
 When either side has a time of day, the breakdown includes hours/minutes

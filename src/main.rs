@@ -45,7 +45,7 @@ fn main() -> ExitCode {
 
     let (start_expr, end_expr) = cli.start_and_end();
 
-    let start = match parse_date_expr_with_aliases(start_expr, reference, &aliases) {
+    let start = match parse_date_expr_with_aliases(&start_expr, reference, &aliases) {
         Ok(date) => date,
         Err(e) => {
             eprint_error(&format!("invalid start date \"{start_expr}\": {e}"));
@@ -53,7 +53,7 @@ fn main() -> ExitCode {
         }
     };
 
-    let end = match parse_date_expr_with_aliases(end_expr, reference, &aliases) {
+    let end = match parse_date_expr_with_aliases(&end_expr, reference, &aliases) {
         Ok(date) => date,
         Err(e) => {
             eprint_error(&format!("invalid end date \"{end_expr}\": {e}"));

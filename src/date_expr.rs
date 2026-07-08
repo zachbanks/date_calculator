@@ -22,7 +22,10 @@
 //!    or 12-hour (`2pm`, `2:30pm`, `2:30 PM`) form. If omitted, the time
 //!    defaults to midnight. A time with no date at all (`"1pm"` alone,
 //!    recognized by its `am`/`pm` suffix or `:` separator) implies today's
-//!    date.
+//!    date. A single keyword immediately followed by a bare time needs no
+//!    connector at all (`"yd 1600"`, `"td 2300"`) — safe because a
+//!    keyword is one unambiguous token, unlike a two-part absolute date
+//!    such as `"April 2028"`.
 //!
 //! Relative keywords resolve through [`KeywordAliases`], which comes
 //! pre-populated with built-ins (`today`/`now`/`td`,
@@ -203,7 +206,7 @@ pub fn parse_date_expr_with_aliases(
         }
     }
 
-    let (date_tokens, time_tokens) = split_time_tokens(&base_tokens);
+    let (date_tokens, time_tokens) = split_time_tokens(&base_tokens, aliases);
 
     let date_str = date_tokens.join(" ");
     let date = parse_base_date(&date_str, reference, aliases)?;
@@ -236,9 +239,24 @@ pub fn parse_date_expr_with_aliases(
 /// neither of those markers (e.g. `"1400"`) is deliberately *not* treated
 /// as a bare time here, since that would collide with bare-year parsing
 /// (`"1400"` as a year) in [`parse_base_date`].
-fn split_time_tokens(tokens: &[String]) -> (Vec<String>, Vec<String>) {
+fn split_time_tokens(tokens: &[String], aliases: &KeywordAliases) -> (Vec<String>, Vec<String>) {
     if let Some(pos) = tokens.iter().position(|t| t == "at" || t == "@") {
         return (tokens[..pos].to_vec(), tokens[pos + 1..].to_vec());
+    }
+
+    // Implicit trailing time with no connector at all, e.g. "yd 1600" or
+    // "td 2300": a single recognized keyword token immediately followed
+    // by a bare time (no colon or am/pm needed, unlike the whole-input
+    // fallback below). Restricted to a *keyword* base (rather than any
+    // date) because a bare 3-4 digit trailing token is genuinely
+    // ambiguous with a two-part absolute date like "April 2028" — a
+    // keyword is a single unambiguous token, so there's no such
+    // collision to worry about here.
+    if let [base, time] = tokens
+        && aliases.get(base).is_some()
+        && parse_time_of_day(time).is_some()
+    {
+        return (vec![base.clone()], vec![time.clone()]);
     }
 
     if !tokens.is_empty() {
@@ -1111,6 +1129,31 @@ mod tests {
         assert_eq!(
             parse_date_expr("14:30", reference()).unwrap(),
             dt(2026, 7, 8, 14, 30)
+        );
+    }
+
+    #[test]
+    fn keyword_followed_by_bare_time_needs_no_connector() {
+        // "yd 1600" / "td 2300": no "at"/"@", no colon, no am/pm — safe
+        // because the leading token is a recognized keyword, unlike a
+        // two-part absolute date such as "April 2028".
+        assert_eq!(
+            parse_date_expr("yd 1600", reference()).unwrap(),
+            dt(2026, 7, 7, 16, 0)
+        );
+        assert_eq!(
+            parse_date_expr("td 2300", reference()).unwrap(),
+            dt(2026, 7, 8, 23, 0)
+        );
+    }
+
+    #[test]
+    fn year_month_absolute_date_unaffected_by_implicit_time_heuristic() {
+        // "April 2028" must still mean April 1st, 2028 (year+month tier),
+        // not "April" as a keyword (it isn't one) with "2028" as a time.
+        assert_eq!(
+            parse_date_expr("April 2028", reference()).unwrap(),
+            d(2028, 4, 1)
         );
     }
 

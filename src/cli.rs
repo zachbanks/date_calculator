@@ -7,12 +7,16 @@ use clap::{Parser, ValueEnum};
 /// time of day).
 ///
 /// Accepts one date expression (END, with START defaulting to today) or
-/// two (START and END, in that order). Both accept absolute dates
-/// (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`) as well as
-/// relative expressions built from a base (`today`/`td`, `tomorrow`/`tm`/
-/// `tmrw`, `yesterday`/`yd`/`yest`, or an absolute date) and zero or more
-/// offsets (`plus 2 weeks`, `minus three months`, `10 days ago`, `+2 hours`,
-/// or compact shorthand `+2w`, `-3d`, `1m`, `1y`, `+2h`). Offsets and the
+/// two (START and END, in that order), each as a single quoted argument
+/// (`"today minus 3 months"`) or spread across multiple unquoted words
+/// that get split evenly in half between START and END — so
+/// `yd 1600 td 2300` means START = "yd 1600", END = "td 2300" with no
+/// quoting needed. Both accept absolute dates (`2026-07-08`,
+/// `07/08/2026`, `July 8, 2026`, `8 July`) as well as relative
+/// expressions built from a base (`today`/`td`, `tomorrow`/`tm`/`tmrw`,
+/// `yesterday`/`yd`/`yest`, or an absolute date) and zero or more offsets
+/// (`plus 2 weeks`, `minus three months`, `10 days ago`, `+2 hours`, or
+/// compact shorthand `+2w`, `-3d`, `1m`, `1y`, `+2h`). Offsets and the
 /// base may appear in any order, e.g. both `"today plus 2 weeks"` and
 /// `"plus 2 weeks today"` work. If an absolute date omits its year, the
 /// current year is assumed. Custom keyword aliases can be added via
@@ -27,17 +31,15 @@ use clap::{Parser, ValueEnum};
 #[derive(Parser, Debug)]
 #[command(name = "date_calculator", version, about, long_about = None)]
 pub struct Cli {
-    /// One date expression (END; START defaults to today) or two
-    /// (START and END), e.g. "2026-01-01" or "today minus 3 months".
+    /// One or more date/time tokens. A single token is END (START
+    /// defaults to today); otherwise they're split evenly in half
+    /// between START and END, e.g. "2026-01-01" "2026-12-31", or
+    /// unquoted "yd" "1600" "td" "2300" (START = "yd 1600",
+    /// END = "td 2300").
     ///
     /// `allow_hyphen_values` lets these start with `-` (e.g. "-21y",
     /// "-3d") without clap mistaking them for an option flag.
-    #[arg(
-        required = true,
-        allow_hyphen_values = true,
-        num_args = 1..=2,
-        value_names = ["START_OR_END", "END"]
-    )]
+    #[arg(required = true, allow_hyphen_values = true, num_args = 1..)]
     dates: Vec<String>,
 
     /// How to render the result.
@@ -66,14 +68,24 @@ pub struct Cli {
 }
 
 impl Cli {
-    /// Resolves the `(start, end)` date expressions from whatever was
-    /// passed positionally: a single argument is END, with START
-    /// defaulting to `"today"`; two arguments are START and END in order.
-    pub fn start_and_end(&self) -> (&str, &str) {
+    /// Resolves the `(start, end)` date expressions from whatever tokens
+    /// were passed positionally.
+    ///
+    /// A single token is END, with START defaulting to `"today"`.
+    /// Otherwise the tokens are split evenly in half — first half joined
+    /// with spaces is START, second half is END — so a two-word time
+    /// like `"1600"` can trail its date without quotes or an explicit
+    /// `at`/`@`: `["yd", "1600", "td", "2300"]` becomes
+    /// `("yd 1600", "td 2300")`. This also covers the plain two-argument
+    /// case (`["START", "END"]` splits 1-and-1) and odd counts (e.g. 3
+    /// tokens split 1-and-2, giving the extra word to END).
+    pub fn start_and_end(&self) -> (String, String) {
         match self.dates.as_slice() {
-            [end] => ("today", end.as_str()),
-            [start, end, ..] => (start.as_str(), end.as_str()),
-            [] => unreachable!("clap enforces num_args = 1..=2"),
+            [end] => ("today".to_string(), end.clone()),
+            tokens => {
+                let split = tokens.len() / 2;
+                (tokens[..split].join(" "), tokens[split..].join(" "))
+            }
         }
     }
 }
@@ -130,18 +142,62 @@ mod tests {
     #[test]
     fn single_date_argument_defaults_start_to_today() {
         let cli = Cli::parse_from(["date_calculator", "2028-04-01"]);
-        assert_eq!(cli.start_and_end(), ("today", "2028-04-01"));
+        assert_eq!(
+            cli.start_and_end(),
+            ("today".to_string(), "2028-04-01".to_string())
+        );
     }
 
     #[test]
     fn two_date_arguments_are_start_then_end_in_order() {
         let cli = Cli::parse_from(["date_calculator", "2026-01-01", "2028-04-01"]);
-        assert_eq!(cli.start_and_end(), ("2026-01-01", "2028-04-01"));
+        assert_eq!(
+            cli.start_and_end(),
+            ("2026-01-01".to_string(), "2028-04-01".to_string())
+        );
     }
 
     #[test]
     fn single_argument_with_leading_hyphen_is_not_mistaken_for_a_flag() {
         let cli = Cli::parse_from(["date_calculator", "-21y"]);
-        assert_eq!(cli.start_and_end(), ("today", "-21y"));
+        assert_eq!(
+            cli.start_and_end(),
+            ("today".to_string(), "-21y".to_string())
+        );
+    }
+
+    #[test]
+    fn four_tokens_split_evenly_into_two_word_start_and_end() {
+        let cli = Cli::parse_from(["date_calculator", "yd", "1600", "td", "2300"]);
+        assert_eq!(
+            cli.start_and_end(),
+            ("yd 1600".to_string(), "td 2300".to_string())
+        );
+    }
+
+    #[test]
+    fn six_tokens_split_evenly_into_three_word_start_and_end() {
+        let cli = Cli::parse_from([
+            "date_calculator",
+            "yd",
+            "at",
+            "1600",
+            "td",
+            "at",
+            "2300",
+        ]);
+        assert_eq!(
+            cli.start_and_end(),
+            ("yd at 1600".to_string(), "td at 2300".to_string())
+        );
+    }
+
+    #[test]
+    fn odd_token_count_gives_the_extra_word_to_end() {
+        let cli = Cli::parse_from(["date_calculator", "yd", "td", "2300"]);
+        assert_eq!(
+            cli.start_and_end(),
+            ("yd".to_string(), "td 2300".to_string())
+        );
     }
 }
