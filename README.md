@@ -10,6 +10,10 @@ start and end date.
 date_calculator [OPTIONS] <START> <END>
 ```
 
+Installed globally as `dcalc` (symlinked into `/opt/homebrew/bin`, which
+is ahead of `/usr/bin` on `PATH`). Not named `dc` — that's already the
+system's arbitrary-precision calculator at `/usr/bin/dc`.
+
 ```bash
 $ date_calculator 2026-01-01 2026-07-08
 6 months, 7 days (188 total days)
