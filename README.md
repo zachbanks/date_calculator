@@ -34,11 +34,20 @@ Each argument is a **base** plus zero or more **offsets**, which may
 appear in either order:
 
 - **Base**: a relative keyword — `today`/`now`/`td`,
-  `yesterday`/`yest`/`yd`, `tomorrow`/`tmrw`/`tm` — or an absolute date
-  (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`). If the year is
-  omitted from an absolute date, the current year is assumed. If the base
-  is omitted entirely, it defaults to today. Keyword aliases are
-  user-configurable, see [Configuration](#configuration).
+  `yesterday`/`yest`/`yd`, `tomorrow`/`tmrw`/`tm` — or an absolute date.
+  Missing fields default the same way a calendar app's "new event" date
+  picker would:
+  - Full date (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`):
+    used as-is. If the year is omitted, the current year is assumed.
+  - Year + month, day omitted (`2028-04`, `04/2028`, `April 2028`):
+    day defaults to the 1st.
+  - Bare year (`1998`, `2028`): month and day both default to the 1st,
+    i.e. `1998` means January 1st, 1998.
+  - A 2-digit year (`28`, `07/08/99`) is windowed to a 4-digit one:
+    `00`-`68` → `2000`-`2068`, `69`-`99` → `1969`-`1999`. So `28` means
+    2028, not 28 AD.
+  If the base is omitted entirely, it defaults to today. Keyword aliases
+  are user-configurable, see [Configuration](#configuration).
 - **Offset**: `[plus|minus|+|-]? <number> <day|week|month|year>(s)? [ago]?`.
   Numbers may be digits (`2`, `+2`, `-3`) or English words (`two`,
   `twenty-one`, `twenty one`). A trailing `ago` negates the offset.

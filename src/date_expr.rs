@@ -388,6 +388,19 @@ fn parse_absolute_date(s: &str, default_year: i32) -> Option<NaiveDate> {
     // numeric formats like "2026-07-08".
     let titled = titlecase(s);
 
+    // 1. Full date with an explicit year. chrono's %Y accepts any number
+    // of digits, so a 2-digit year like "28" parses literally as 28 AD;
+    // `normalize_short_year` windows anything under 100 back to a sensible
+    // 4-digit year (00-68 -> 2000s, 69-99 -> 1900s).
+    //
+    // "%B %d %Y" / "%b %d %Y" (no comma) are gated on having exactly 3
+    // whitespace-separated tokens: chrono treats a space *in the format
+    // string* as matching zero or more whitespace *in the input*, so
+    // without this guard a bare "April 2028" (2 tokens, meant for the
+    // year+month tier below) would parse as day="20"/year="28" — %d
+    // grabbing 2 digits and %Y grabbing the rest with no actual space
+    // between them.
+    let word_count = titled.split_whitespace().count();
     const WITH_YEAR: &[&str] = &[
         "%Y-%m-%d",
         "%m/%d/%Y",
@@ -400,13 +413,21 @@ fn parse_absolute_date(s: &str, default_year: i32) -> Option<NaiveDate> {
         "%d %b %Y",
     ];
     for fmt in WITH_YEAR {
+        if matches!(*fmt, "%B %d %Y" | "%b %d %Y") && word_count != 3 {
+            continue;
+        }
         if let Ok(d) = NaiveDate::parse_from_str(&titled, fmt) {
-            return Some(d);
+            return Some(normalize_short_year(d));
         }
     }
 
-    // Formats without a year: append `default_year` in whichever
-    // separator style matches the format being attempted.
+    // 2. Month and day, year omitted: defaults to `default_year`. Appends
+    // it in whichever separator style matches the format being attempted.
+    // Tried before tier 3 (year+month) because the two are structurally
+    // ambiguous for bare numeric input — "03/05" could be March 5th or
+    // March 2005 — and this tier's day-range check (1-31) is what
+    // disambiguates: "04/2028" fails here (2028 isn't a valid day) and
+    // falls through, while "03/05" succeeds here and stops.
     let candidates: [(String, &str); 6] = [
         (format!("{titled}/{default_year}"), "%m/%d/%Y"),
         (format!("{titled}-{default_year}"), "%m-%d-%Y"),
@@ -421,7 +442,57 @@ fn parse_absolute_date(s: &str, default_year: i32) -> Option<NaiveDate> {
         }
     }
 
+    // 3. Year and month, day omitted: defaults to the 1st. Only reached
+    // once tier 2 has ruled out a month/day-no-year reading.
+    const YEAR_MONTH: &[&str] = &["%Y-%m", "%Y/%m", "%m/%Y", "%m-%Y", "%B %Y", "%b %Y"];
+    for fmt in YEAR_MONTH {
+        if let Some(d) = parse_with_default_day(&titled, fmt) {
+            return Some(normalize_short_year(d));
+        }
+    }
+
+    // 4. Bare year, month and day both omitted: default to January 1st.
+    // Same 2-digit windowing as tier 1 applies.
+    if let Some(d) = parse_with_default_day(&titled, "%Y") {
+        return Some(normalize_short_year(d));
+    }
+
     None
+}
+
+/// Parses `s` against `fmt` allowing `%d` (day-of-month) to be absent from
+/// both the format and thus the parsed result, in which case it defaults
+/// to 1. Uses `chrono::format::Parsed` directly (rather than
+/// `NaiveDate::parse_from_str`, which requires every date field to be
+/// present) so a format like `"%Y-%m"` or bare `"%Y"` can still produce a
+/// concrete date.
+fn parse_with_default_day(s: &str, fmt: &str) -> Option<NaiveDate> {
+    let mut parsed = chrono::format::Parsed::new();
+    chrono::format::parse(&mut parsed, s, chrono::format::StrftimeItems::new(fmt)).ok()?;
+    parsed.day.get_or_insert(1);
+    parsed.month.get_or_insert(1);
+    parsed.to_naive_date().ok()
+}
+
+/// The cutoff used to window a 2-digit year into a 4-digit one: `00`-`68`
+/// map to `2000`-`2068`, `69`-`99` map to `1969`-`1999`. This mirrors the
+/// common convention used by e.g. POSIX `strptime`'s `%y`.
+const TWO_DIGIT_YEAR_PIVOT: i32 = 68;
+
+/// If `date`'s year is a 2-digit-style value (`< 100`, meaning it was
+/// almost certainly parsed from a 1-2 digit year string rather than a
+/// genuine ancient date), windows it into the corresponding 4-digit year.
+/// Otherwise returns `date` unchanged.
+fn normalize_short_year(date: NaiveDate) -> NaiveDate {
+    if date.year() >= 100 {
+        return date;
+    }
+    let windowed_year = if date.year() <= TWO_DIGIT_YEAR_PIVOT {
+        2000 + date.year()
+    } else {
+        1900 + date.year()
+    };
+    date.with_year(windowed_year).unwrap_or(date)
 }
 
 /// Capitalizes the first letter of each whitespace-separated word.
@@ -548,6 +619,64 @@ mod tests {
         assert_eq!(
             parse_date_expr("07/08/2020", reference()).unwrap(),
             d(2020, 7, 8)
+        );
+    }
+
+    #[test]
+    fn two_digit_year_is_windowed_not_taken_literally() {
+        // 00-68 -> 2000-2068
+        assert_eq!(
+            parse_date_expr("4/1/28", reference()).unwrap(),
+            d(2028, 4, 1)
+        );
+        assert_eq!(
+            parse_date_expr("July 8, 05", reference()).unwrap(),
+            d(2005, 7, 8)
+        );
+        // 69-99 -> 1969-1999
+        assert_eq!(
+            parse_date_expr("07/08/99", reference()).unwrap(),
+            d(1999, 7, 8)
+        );
+    }
+
+    #[test]
+    fn bare_year_defaults_to_january_first() {
+        assert_eq!(parse_date_expr("1998", reference()).unwrap(), d(1998, 1, 1));
+        // Still windowed like any other short year.
+        assert_eq!(parse_date_expr("28", reference()).unwrap(), d(2028, 1, 1));
+        assert_eq!(parse_date_expr("99", reference()).unwrap(), d(1999, 1, 1));
+    }
+
+    #[test]
+    fn year_and_month_defaults_day_to_first() {
+        assert_eq!(
+            parse_date_expr("2028-04", reference()).unwrap(),
+            d(2028, 4, 1)
+        );
+        assert_eq!(
+            parse_date_expr("04/2028", reference()).unwrap(),
+            d(2028, 4, 1)
+        );
+        assert_eq!(
+            parse_date_expr("04-2028", reference()).unwrap(),
+            d(2028, 4, 1)
+        );
+        assert_eq!(
+            parse_date_expr("April 2028", reference()).unwrap(),
+            d(2028, 4, 1)
+        );
+        assert_eq!(
+            parse_date_expr("Apr 2028", reference()).unwrap(),
+            d(2028, 4, 1)
+        );
+    }
+
+    #[test]
+    fn bare_year_combines_with_offsets() {
+        assert_eq!(
+            parse_date_expr("1998 plus 1 month", reference()).unwrap(),
+            d(1998, 2, 1)
         );
     }
 
