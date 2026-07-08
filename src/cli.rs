@@ -5,28 +5,32 @@ use clap::{Parser, ValueEnum};
 
 /// Calculate the human-readable time between two dates.
 ///
-/// START and END accept absolute dates (`2026-07-08`, `07/08/2026`,
-/// `July 8, 2026`, `8 July`) as well as relative expressions built from a
-/// base (`today`/`td`, `tomorrow`/`tm`/`tmrw`, `yesterday`/`yd`/`yest`, or
-/// an absolute date) and zero or more offsets (`plus 2 weeks`,
-/// `minus three months`, `10 days ago`, or compact shorthand `+2w`, `-3d`,
-/// `1m`, `1y`). Offsets and the base may appear in any order, e.g. both
-/// `"today plus 2 weeks"` and `"plus 2 weeks today"` work. If an absolute
-/// date omits its year, the current year is assumed. Custom keyword
-/// aliases can be added via `--config`.
+/// Accepts one date expression (END, with START defaulting to today) or
+/// two (START and END, in that order). Both accept absolute dates
+/// (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`) as well as
+/// relative expressions built from a base (`today`/`td`, `tomorrow`/`tm`/
+/// `tmrw`, `yesterday`/`yd`/`yest`, or an absolute date) and zero or more
+/// offsets (`plus 2 weeks`, `minus three months`, `10 days ago`, or
+/// compact shorthand `+2w`, `-3d`, `1m`, `1y`). Offsets and the base may
+/// appear in any order, e.g. both `"today plus 2 weeks"` and
+/// `"plus 2 weeks today"` work. If an absolute date omits its year, the
+/// current year is assumed. Custom keyword aliases can be added via
+/// `--config`.
 #[derive(Parser, Debug)]
 #[command(name = "date_calculator", version, about, long_about = None)]
 pub struct Cli {
-    /// Start date expression, e.g. "2026-01-01" or "today minus 3 months".
+    /// One date expression (END; START defaults to today) or two
+    /// (START and END), e.g. "2026-01-01" or "today minus 3 months".
     ///
-    /// `allow_hyphen_values` lets this start with `-` (e.g. "-21y",
-    /// "-3d") without clap mistaking it for an option flag.
-    #[arg(allow_hyphen_values = true)]
-    pub start: String,
-
-    /// End date expression, e.g. "2026-12-31" or "today plus 2 weeks".
-    #[arg(allow_hyphen_values = true)]
-    pub end: String,
+    /// `allow_hyphen_values` lets these start with `-` (e.g. "-21y",
+    /// "-3d") without clap mistaking them for an option flag.
+    #[arg(
+        required = true,
+        allow_hyphen_values = true,
+        num_args = 1..=2,
+        value_names = ["START_OR_END", "END"]
+    )]
+    dates: Vec<String>,
 
     /// How to render the result.
     #[arg(short, long, value_enum, default_value_t = Format::Long)]
@@ -45,6 +49,19 @@ pub struct Cli {
     /// default lookup, a path given here must exist.
     #[arg(long, value_name = "PATH")]
     pub config: Option<String>,
+}
+
+impl Cli {
+    /// Resolves the `(start, end)` date expressions from whatever was
+    /// passed positionally: a single argument is END, with START
+    /// defaulting to `"today"`; two arguments are START and END in order.
+    pub fn start_and_end(&self) -> (&str, &str) {
+        match self.dates.as_slice() {
+            [end] => ("today", end.as_str()),
+            [start, end, ..] => (start.as_str(), end.as_str()),
+            [] => unreachable!("clap enforces num_args = 1..=2"),
+        }
+    }
 }
 
 /// CLI-facing mirror of [`DurationOutputFormat`].
@@ -67,5 +84,29 @@ impl From<Format> for DurationOutputFormat {
             Format::Long => DurationOutputFormat::Long,
             Format::Short => DurationOutputFormat::Short,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn single_date_argument_defaults_start_to_today() {
+        let cli = Cli::parse_from(["date_calculator", "2028-04-01"]);
+        assert_eq!(cli.start_and_end(), ("today", "2028-04-01"));
+    }
+
+    #[test]
+    fn two_date_arguments_are_start_then_end_in_order() {
+        let cli = Cli::parse_from(["date_calculator", "2026-01-01", "2028-04-01"]);
+        assert_eq!(cli.start_and_end(), ("2026-01-01", "2028-04-01"));
+    }
+
+    #[test]
+    fn single_argument_with_leading_hyphen_is_not_mistaken_for_a_flag() {
+        let cli = Cli::parse_from(["date_calculator", "-21y"]);
+        assert_eq!(cli.start_and_end(), ("today", "-21y"));
     }
 }

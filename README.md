@@ -7,12 +7,14 @@ start and end date.
 ## Usage
 
 ```bash
+date_calculator [OPTIONS] <END>
 date_calculator [OPTIONS] <START> <END>
 ```
 
-Installed globally as `dcalc` (symlinked into `/opt/homebrew/bin`, which
-is ahead of `/usr/bin` on `PATH`). Not named `dc` — that's already the
-system's arbitrary-precision calculator at `/usr/bin/dc`.
+With one date argument, START defaults to today. Installed globally as
+`dcalc` (symlinked into `/opt/homebrew/bin`, which is ahead of
+`/usr/bin` on `PATH`). Not named `dc` — that's already the system's
+arbitrary-precision calculator at `/usr/bin/dc`.
 
 ```bash
 $ date_calculator 2026-01-01 2026-07-08
@@ -26,6 +28,9 @@ $ date_calculator "today minus three months" today
 
 $ date_calculator --format short 2024-06-15 today
 753 days
+
+$ date_calculator --reference 2026-07-08 2028-04-01   # START defaults to today
+1 year, 8 months, 24 days (633 total days)
 ```
 
 ### Date expressions
@@ -127,6 +132,7 @@ independently testable and reusable by other front ends:
   between two dates and renders it as text.
 - `config` — loads user-defined keyword aliases from a TOML file and
   layers them on top of the built-ins.
-- `cli` — clap argument definitions.
+- `cli` — clap argument definitions; resolves the 1-or-2 positional
+  date arguments into `(start, end)`, defaulting `start` to `"today"`.
 
 `src/main.rs` wires the library to stdin/stdout/exit codes.

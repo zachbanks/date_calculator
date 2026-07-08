@@ -1,12 +1,14 @@
 //! `date_calculator`: a CLI that reports the human-readable time between
 //! two dates.
 //!
-//! Both dates accept absolute forms (`2026-07-08`, `07/08/2026`,
-//! `July 8, 2026`) as well as relative expressions (`today`/`td`,
-//! `today plus 2 weeks`, `minus three months`, `10 days ago`, `+2w`,
-//! `-3d`, `1m`, `1y`). Relative keywords are user-configurable via a TOML
-//! config file (see `--help` for the lookup path and `--config`). See
-//! `date_calculator --help` for the full grammar.
+//! Accepts one date expression (END, with START defaulting to today) or
+//! two (START and END). Both accept absolute forms (`2026-07-08`,
+//! `07/08/2026`, `July 8, 2026`) as well as relative expressions
+//! (`today`/`td`, `today plus 2 weeks`, `minus three months`,
+//! `10 days ago`, `+2w`, `-3d`, `1m`, `1y`). Relative keywords are
+//! user-configurable via a TOML config file (see `--help` for the lookup
+//! path and `--config`). See `date_calculator --help` for the full
+//! grammar.
 
 use chrono::NaiveDate;
 use clap::Parser;
@@ -40,18 +42,20 @@ fn main() -> ExitCode {
         }
     };
 
-    let start = match parse_date_expr_with_aliases(&cli.start, reference, &aliases) {
+    let (start_expr, end_expr) = cli.start_and_end();
+
+    let start = match parse_date_expr_with_aliases(start_expr, reference, &aliases) {
         Ok(date) => date,
         Err(e) => {
-            eprint_error(&format!("invalid start date \"{}\": {e}", cli.start));
+            eprint_error(&format!("invalid start date \"{start_expr}\": {e}"));
             return ExitCode::FAILURE;
         }
     };
 
-    let end = match parse_date_expr_with_aliases(&cli.end, reference, &aliases) {
+    let end = match parse_date_expr_with_aliases(end_expr, reference, &aliases) {
         Ok(date) => date,
         Err(e) => {
-            eprint_error(&format!("invalid end date \"{}\": {e}", cli.end));
+            eprint_error(&format!("invalid end date \"{end_expr}\": {e}"));
             return ExitCode::FAILURE;
         }
     };

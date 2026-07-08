@@ -22,6 +22,41 @@ fn cmd() -> Command {
 }
 
 #[test]
+fn single_argument_defaults_start_to_today() {
+    cmd()
+        .args(["--reference", "2026-07-08", "2026-07-22"])
+        .assert()
+        .success()
+        .stdout(contains("14 days (14 total days)"));
+}
+
+#[test]
+fn single_argument_accepts_leading_hyphen_offset() {
+    cmd()
+        .args(["--reference", "2026-07-08", "-21y"])
+        .assert()
+        .success()
+        .stdout(contains("21 years"));
+}
+
+#[test]
+fn zero_arguments_is_a_clean_usage_error() {
+    cmd()
+        .assert()
+        .failure()
+        .stderr(contains("required arguments were not provided"));
+}
+
+#[test]
+fn three_arguments_is_a_clean_usage_error() {
+    cmd()
+        .args(["a", "b", "c"])
+        .assert()
+        .failure()
+        .stderr(contains("unexpected value"));
+}
+
+#[test]
 fn reports_days_between_absolute_dates() {
     cmd()
         .args(["2026-01-01", "2026-01-08"])
@@ -148,7 +183,7 @@ fn help_flag_documents_usage() {
         .arg("--help")
         .assert()
         .success()
-        .stdout(contains("Start date expression"));
+        .stdout(contains("START defaults to today"));
 }
 
 #[test]
