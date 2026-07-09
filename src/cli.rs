@@ -174,6 +174,19 @@ impl TimeFormat {
     pub fn format_date_only(self, dt: chrono::NaiveDateTime) -> String {
         dt.format("%A, %B %d, %Y").to_string()
     }
+
+    /// Renders `dt` for a Start:/End: echo line: the full date+time form
+    /// when `has_time` is set (the expression carried an actual time of
+    /// day), or the date-only form otherwise. Centralizes this choice
+    /// here, alongside the two renderings it picks between, rather than
+    /// leaving the caller to branch on `has_time` itself.
+    pub fn render(self, dt: chrono::NaiveDateTime, has_time: bool) -> String {
+        if has_time {
+            self.format(dt)
+        } else {
+            self.format_date_only(dt)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -205,5 +218,25 @@ mod tests {
     fn single_argument_with_leading_hyphen_is_not_mistaken_for_a_flag() {
         let cli = Cli::parse_from(["date_calculator", "-21y"]);
         assert_eq!(cli.tokens(), &["-21y".to_string()]);
+    }
+
+    #[test]
+    fn render_picks_date_only_or_date_and_time_based_on_has_time() {
+        let dt = chrono::NaiveDate::from_ymd_opt(2026, 7, 8)
+            .unwrap()
+            .and_hms_opt(14, 30, 0)
+            .unwrap();
+        assert_eq!(
+            TimeFormat::Hour24.render(dt, false),
+            "Wednesday, July 08, 2026"
+        );
+        assert_eq!(
+            TimeFormat::Hour24.render(dt, true),
+            "Wednesday, July 08, 2026 14:30"
+        );
+        assert_eq!(
+            TimeFormat::Hour12.render(dt, true),
+            "Wednesday, July 08, 2026 2:30 PM"
+        );
     }
 }

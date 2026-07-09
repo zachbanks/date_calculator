@@ -528,3 +528,79 @@ mod tests {
         assert_eq!(format_hms(&diff), format!("{}:00:00", diff.total_hours));
     }
 }
+
+#[cfg(test)]
+mod proptests {
+    use super::*;
+    use chrono::NaiveDate;
+    use proptest::prelude::*;
+
+    /// An arbitrary date-time within a comfortably chrono-representable
+    /// range. Days are capped at 28 so every (year, month) combination is
+    /// valid without needing to special-case month lengths / leap years
+    /// in the strategy itself — that's not what these properties are
+    /// about.
+    fn arb_datetime() -> impl Strategy<Value = NaiveDateTime> {
+        (1900i32..=2100, 1u32..=12, 1u32..=28, 0u32..24, 0u32..60, 0u32..60).prop_map(
+            |(y, m, d, h, mi, s)| {
+                NaiveDate::from_ymd_opt(y, m, d)
+                    .unwrap()
+                    .and_hms_opt(h, mi, s)
+                    .unwrap()
+            },
+        )
+    }
+
+    proptest! {
+        /// Swapping the two arguments to `diff` never changes the
+        /// magnitude — only `in_order` flips (or stays true if equal).
+        #[test]
+        fn diff_magnitude_is_symmetric(a in arb_datetime(), b in arb_datetime()) {
+            let forward = diff(a, b);
+            let backward = diff(b, a);
+            prop_assert_eq!(forward.years, backward.years);
+            prop_assert_eq!(forward.months, backward.months);
+            prop_assert_eq!(forward.days, backward.days);
+            prop_assert_eq!(forward.hours, backward.hours);
+            prop_assert_eq!(forward.minutes, backward.minutes);
+            prop_assert_eq!(forward.total_seconds, backward.total_seconds);
+            prop_assert_eq!(forward.in_order, a <= b);
+            prop_assert_eq!(backward.in_order, b <= a);
+        }
+
+        /// `total_seconds` is never negative — `diff` always reports a
+        /// magnitude, regardless of which argument is chronologically
+        /// first.
+        #[test]
+        fn total_seconds_is_never_negative(a in arb_datetime(), b in arb_datetime()) {
+            prop_assert!(diff(a, b).total_seconds >= 0);
+        }
+
+        /// `format_hms`'s "HH:MM:SS" always decomposes back to exactly
+        /// `total_seconds` when read as hours*3600 + minutes*60 + seconds
+        /// — i.e. it's a lossless, non-overlapping decomposition.
+        #[test]
+        fn format_hms_decomposes_exactly_to_total_seconds(a in arb_datetime(), b in arb_datetime()) {
+            let d = diff(a, b);
+            let rendered = format_hms(&d);
+            let parts: Vec<i64> = rendered.split(':').map(|p| p.parse().unwrap()).collect();
+            prop_assert_eq!(parts.len(), 3);
+            let (hh, mm, ss) = (parts[0], parts[1], parts[2]);
+            prop_assert!((0..60).contains(&mm));
+            prop_assert!((0..60).contains(&ss));
+            prop_assert_eq!(hh * 3600 + mm * 60 + ss, d.total_seconds);
+        }
+
+        /// The calendar breakdown (years/months/days/hours/minutes) is
+        /// always non-negative, regardless of argument order.
+        #[test]
+        fn breakdown_fields_are_never_negative(a in arb_datetime(), b in arb_datetime()) {
+            let d = diff(a, b);
+            prop_assert!(d.years >= 0);
+            prop_assert!(d.months >= 0);
+            prop_assert!(d.days >= 0);
+            prop_assert!(d.hours >= 0 && d.hours < 24);
+            prop_assert!(d.minutes >= 0 && d.minutes < 60);
+        }
+    }
+}

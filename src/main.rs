@@ -71,15 +71,10 @@ fn main() -> ExitCode {
     );
 
     let dimmed = |s: String| s.if_supports_color(Stream::Stdout, |t| t.dimmed()).to_string();
-    let render_dt = |dt: NaiveDateTime| {
-        if result.has_time {
-            cli.time_format.format(dt)
-        } else {
-            cli.time_format.format_date_only(dt)
-        }
-    };
-    println!("{}", dimmed(format!("Start: {}", render_dt(start))));
-    println!("{}", dimmed(format!("End:   {}", render_dt(end))));
+    let start_rendered = cli.time_format.render(start, result.has_time);
+    let end_rendered = cli.time_format.render(end, result.has_time);
+    println!("{}", dimmed(format!("Start: {start_rendered}")));
+    println!("{}", dimmed(format!("End:   {end_rendered}")));
 
     ExitCode::SUCCESS
 }
