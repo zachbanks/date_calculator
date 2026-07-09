@@ -20,18 +20,22 @@ pub(super) fn parse(s: &str, default_year: i32) -> Option<NaiveDate> {
     // `normalize_short_year` windows anything under 100 back to a sensible
     // 4-digit year (00-68 -> 2000s, 69-99 -> 1900s).
     //
-    // "%B %d %Y" / "%b %d %Y" (no comma) are gated on having exactly 3
-    // whitespace-separated tokens: chrono treats a space *in the format
-    // string* as matching zero or more whitespace *in the input*, so
-    // without this guard a bare "April 2028" (2 tokens, meant for the
-    // year+month tier below) would parse as day="20"/year="28" — %d
-    // grabbing 2 digits and %Y grabbing the rest with no actual space
-    // between them.
+    // Every space-containing format here is gated on an exact token count:
+    // chrono treats a space *in the format string* as matching zero or
+    // more whitespace *in the input*, so without a guard, a format like
+    // "%m/%d %Y" would also match a bare "04/2028" (1 token, meant for the
+    // year+month tier below) by grabbing 2 digits for %d and the rest for
+    // %Y with no actual space needed between them — same trap as "%B %d
+    // %Y" matching a bare "April 2028" (2 tokens, meant for the same
+    // tier). Each space-containing format is only tried when the input
+    // actually has that many separate tokens.
     let word_count = titled.split_whitespace().count();
     const WITH_YEAR: &[&str] = &[
         "%Y-%m-%d",
         "%m/%d/%Y",
         "%m-%d-%Y",
+        "%m/%d %Y",
+        "%m-%d %Y",
         "%B %d, %Y",
         "%B %d %Y",
         "%b %d, %Y",
@@ -40,7 +44,12 @@ pub(super) fn parse(s: &str, default_year: i32) -> Option<NaiveDate> {
         "%d %b %Y",
     ];
     for fmt in WITH_YEAR {
-        if matches!(*fmt, "%B %d %Y" | "%b %d %Y") && word_count != 3 {
+        let required_word_count = match *fmt {
+            "%m/%d %Y" | "%m-%d %Y" => Some(2),
+            "%B %d %Y" | "%b %d %Y" => Some(3),
+            _ => None,
+        };
+        if required_word_count.is_some_and(|n| n != word_count) {
             continue;
         }
         if let Ok(d) = NaiveDate::parse_from_str(&titled, fmt) {
@@ -159,6 +168,24 @@ mod tests {
     }
 
     #[test]
+    fn slash_or_dash_date_with_space_separated_year() {
+        // "12/17 2023": a natural way to type a slash date followed by
+        // its year with a space instead of a third slash — previously
+        // unrecognized (only "12/17/2023", all-slash, worked).
+        assert_eq!(parse("12/17 2023", 2026), Some(d(2023, 12, 17)));
+        assert_eq!(parse("12-17 2023", 2026), Some(d(2023, 12, 17)));
+    }
+
+    #[test]
+    fn space_separated_year_format_does_not_hijack_year_month_tier() {
+        // "04/2028" (1 token, no space) must still mean April 2028 via
+        // the year+month tier, not get misread by the new space-gated
+        // "%m/%d %Y" format exploiting chrono's zero-width space match.
+        assert_eq!(parse("04/2028", 2026), Some(d(2028, 4, 1)));
+        assert_eq!(parse("04-2028", 2026), Some(d(2028, 4, 1)));
+    }
+
+    #[test]
     fn two_digit_year_is_windowed() {
         assert_eq!(parse("4/1/28", 2026), Some(d(2028, 4, 1)));
         assert_eq!(parse("07/08/99", 2026), Some(d(1999, 7, 8)));
@@ -220,6 +247,17 @@ mod proptests {
             prop_assert!(result.year() >= 1969);
             let expected = if y <= TWO_DIGIT_YEAR_PIVOT { 2000 + y } else { 1900 + y };
             prop_assert_eq!(result.year(), expected);
+        }
+
+        /// A slash (or dash) date followed by a space-separated year
+        /// round-trips exactly, same as the all-slash "%m/%d/%Y" form.
+        #[test]
+        fn space_separated_slash_date_round_trips(y in 100i32..=9999, m in 1u32..=12, d in 1u32..=28, default_year in 100i32..=9999) {
+            let date = NaiveDate::from_ymd_opt(y, m, d).unwrap();
+            let slash = format!("{m:02}/{d:02} {y}");
+            prop_assert_eq!(parse(&slash, default_year), Some(date));
+            let dash = format!("{m:02}-{d:02} {y}");
+            prop_assert_eq!(parse(&dash, default_year), Some(date));
         }
     }
 }

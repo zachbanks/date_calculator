@@ -60,8 +60,10 @@ appear in either order:
   defaults to midnight. `now at 3pm` or `now @ 1400` still uses the
   given time, same as any other base. Missing fields default the same
   way a calendar app's "new event" date picker would:
-  - Full date (`2026-07-08`, `07/08/2026`, `July 8, 2026`, `8 July`):
-    used as-is. If the year is omitted, the current year is assumed.
+  - Full date (`2026-07-08`, `07/08/2026`, `12/17 2023`, `July 8, 2026`,
+    `8 July`): used as-is. A slash/dash date's year can be joined with a
+    third `/`/`-` (`07/08/2026`) or just a space (`07/08 2026`). If the
+    year is omitted entirely, the current year is assumed.
   - Year + month, day omitted (`2028-04`, `04/2028`, `April 2028`):
     day defaults to the 1st.
   - Bare year (`1998`, `2028`): month and day both default to the 1st,
