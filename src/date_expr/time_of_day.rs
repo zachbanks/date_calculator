@@ -2,21 +2,46 @@
 
 use chrono::NaiveTime;
 
-/// Parses a time of day in 24-hour (`"14:30"`, `"14:30:00"`, `"1430"`) or
-/// 12-hour (`"2pm"`, `"2:30pm"`, `"2:30 pm"`) form. Whitespace anywhere in
-/// `s` is ignored, so `"2 pm"` and `"2pm"` are equivalent.
+/// Parses a time of day in 24-hour (`"14:30"`, `"14:30:00"`, `"1430"`),
+/// 12-hour (`"2pm"`, `"2:30pm"`, `"2:30 pm"`), or military (`"2023hrs"`,
+/// `"0800h"`) form. Whitespace anywhere in `s` is ignored, so `"2 pm"` and
+/// `"2pm"` are equivalent.
 pub(super) fn parse(s: &str) -> Option<NaiveTime> {
     let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
     if compact.is_empty() {
         return None;
     }
-    parse_12_hour(&compact).or_else(|| parse_24_hour(&compact))
+    parse_12_hour(&compact)
+        .or_else(|| parse_military_time(&compact))
+        .or_else(|| parse_24_hour(&compact))
 }
 
 /// Whether `s` has a marker that suggests it's a time of day rather than a
-/// date: a `:` separator, or an `am`/`pm` suffix.
+/// date: a `:` separator, an `am`/`pm` suffix, or military-time notation
+/// (see [`parse_military_time`]).
 pub(super) fn looks_like_time(s: &str) -> bool {
-    s.contains(':') || s.ends_with("am") || s.ends_with("pm")
+    s.contains(':') || s.ends_with("am") || s.ends_with("pm") || parse_military_time(s).is_some()
+}
+
+/// Parses military-time notation: an unsigned 3-4 digit `HHMM` value
+/// immediately followed by `hrs`, `hr`, or `h` — `"2023hrs"` -> 20:23,
+/// `"0800h"` -> 08:00. This exists to disambiguate from the
+/// compact-offset grammar's `NNhrs` = "+NN hours" (see
+/// `super::token::classify`): the digit shape is what makes it
+/// unambiguous — a small hour count like `"2h"`/`"24h"` is still an
+/// offset (nobody writes military time as `"2hrs"` meaning 00:02), but
+/// an unsigned value that's *also* a valid clock time (`"2023"`,
+/// `"0800"`) is overwhelmingly more likely intended as one, since nobody
+/// realistically offsets by "2023 hours".
+pub(super) fn parse_military_time(s: &str) -> Option<NaiveTime> {
+    let digits = s
+        .strip_suffix("hrs")
+        .or_else(|| s.strip_suffix("hr"))
+        .or_else(|| s.strip_suffix('h'))?;
+    if !is_bare_digit_time(digits) {
+        return None;
+    }
+    parse_24_hour(digits)
 }
 
 /// Whether `s` is a plain 3-4 digit string with no separators or suffix at
@@ -121,8 +146,29 @@ mod tests {
     fn looks_like_time_requires_a_marker() {
         assert!(looks_like_time("2pm"));
         assert!(looks_like_time("14:30"));
+        assert!(looks_like_time("2023hrs"));
         assert!(!looks_like_time("1400"));
         assert!(!looks_like_time("today"));
+    }
+
+    #[test]
+    fn parses_military_time_notation() {
+        assert_eq!(parse("2023hrs"), NaiveTime::from_hms_opt(20, 23, 0));
+        assert_eq!(parse("0800h"), NaiveTime::from_hms_opt(8, 0, 0));
+        assert_eq!(parse("800hr"), NaiveTime::from_hms_opt(8, 0, 0));
+        assert_eq!(
+            parse_military_time("2023hrs"),
+            NaiveTime::from_hms_opt(20, 23, 0)
+        );
+    }
+
+    #[test]
+    fn military_time_rejects_short_or_out_of_range_values() {
+        // Only 3-4 digit values are eligible — short hour counts like
+        // "2h"/"24h" stay ordinary compact offsets, not military time.
+        assert_eq!(parse_military_time("2h"), None);
+        assert_eq!(parse_military_time("24h"), None);
+        assert_eq!(parse_military_time("2599hrs"), None); // hour 25 invalid
     }
 
     #[test]

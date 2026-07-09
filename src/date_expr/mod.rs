@@ -271,6 +271,21 @@ fn split_base_and_time(
         if is_simple_base && time_of_day::parse(&time_part[0].raw).is_some() {
             return (base_part.to_vec(), vec![time_part[0].clone()]);
         }
+
+        // A trailing token with an unambiguous time marker (`:`, `am`/
+        // `pm`, or military-time notation like "2023hrs") splits off as
+        // the time regardless of what the base looks like — unlike the
+        // `is_simple_base` case above, this doesn't need to be
+        // restricted to a keyword/weekday base, since the marker itself
+        // (not the base's shape) is what rules out a collision with an
+        // absolute date like "April 2028": no valid date format ever
+        // ends in a colon, am/pm, or an hrs/hr/h suffix.
+        if !base_part.is_empty()
+            && time_of_day::looks_like_time(&time_part[0].raw)
+            && time_of_day::parse(&time_part[0].raw).is_some()
+        {
+            return (base_part.to_vec(), vec![time_part[0].clone()]);
+        }
     }
 
     if !tokens.is_empty() {
@@ -521,6 +536,50 @@ mod tests {
         assert_eq!(
             parse_date_expr("last tue 1500", reference()).unwrap(),
             dt(2026, 7, 7, 15, 0)
+        );
+    }
+
+    #[test]
+    fn military_time_attaches_to_an_absolute_date_with_no_connector() {
+        // "12/17 2023hrs": the exact reported bug. "2023hrs" is
+        // unambiguously a time (the hrs marker rules out any date
+        // reading), so it splits off even though "12/17" isn't a simple
+        // keyword/weekday base — unlike bare "1500" after an absolute
+        // date, which stays ambiguous and needs "at"/"@".
+        assert_eq!(
+            parse_date_expr("12/17 2023hrs", reference()).unwrap(),
+            dt(2026, 12, 17, 20, 23)
+        );
+        assert_eq!(
+            parse_date_expr("12/17 800hrs", reference()).unwrap(),
+            dt(2026, 12, 17, 8, 0)
+        );
+    }
+
+    #[test]
+    fn military_time_alone_implies_today() {
+        assert_eq!(
+            parse_date_expr("2023hrs", reference()).unwrap(),
+            dt(2026, 7, 8, 20, 23)
+        );
+    }
+
+    #[test]
+    fn signed_or_short_hour_compact_offsets_are_unaffected_by_military_time() {
+        // A leading sign is explicit intent to offset, regardless of
+        // digit shape; and a short hour count never looks like a valid
+        // clock time in the first place.
+        assert_eq!(
+            parse_date_expr("today +2023h", reference()).unwrap(),
+            dt(2026, 9, 30, 7, 0)
+        );
+        assert_eq!(
+            parse_date_expr("today +2h", reference()).unwrap(),
+            dt(2026, 7, 8, 2, 0)
+        );
+        assert_eq!(
+            parse_date_expr("today +24h", reference()).unwrap(),
+            d(2026, 7, 9)
         );
     }
 

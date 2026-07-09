@@ -367,16 +367,32 @@ fn today_last_tue_1500_the_exact_reported_bug() {
 fn slash_date_with_space_separated_year() {
     // Regression: "12/17 2023" (space before the year, instead of a
     // third slash) previously failed to parse at all — only the
-    // all-slash "12/17/2023" form worked. This is what the "dcalc td
-    // 1200 12/17 2023hrs" report was really running into: the missing
-    // format led to a "2023hrs" typo attempt, which got silently
-    // absorbed as a +2023 hour offset (a separate, working-as-designed
-    // compact-offset feature, not a bug) instead of erroring.
+    // all-slash "12/17/2023" form worked.
     cmd()
         .args(["--reference", "2026-07-08", "12/17 2023"])
         .assert()
         .success()
         .stdout(contains("End:   Sunday, December 17, 2023"));
+}
+
+#[test]
+fn dcalc_td_1200_12_17_2023hrs_the_exact_reported_bug() {
+    // The literal reported command: "2023hrs" was silently absorbed as
+    // a +2023 hour offset (2026-12-17 + 2023h = 2027-03-11), instead of
+    // military time 20:23 attached to 12/17 of the reference year.
+    cmd()
+        .args([
+            "--reference",
+            "2026-07-08",
+            "td",
+            "1200",
+            "12/17",
+            "2023hrs",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("Start: Wednesday, July 08, 2026 12:00"))
+        .stdout(contains("End:   Thursday, December 17, 2026 20:23"));
 }
 
 #[test]

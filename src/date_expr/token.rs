@@ -23,6 +23,7 @@
 //! token that might be a time or a year).
 
 use super::offset::TimeUnit;
+use super::time_of_day::parse_military_time;
 use super::weekday::parse_weekday_word;
 use chrono::Weekday;
 
@@ -113,7 +114,18 @@ fn classify(word: &str) -> TokenKind {
         return TokenKind::Unit(u);
     }
     if let Some((value, unit)) = parse_compact_offset(word) {
-        return TokenKind::CompactOffset(value, unit);
+        // An unsigned 3-4 digit hour value that's *also* a valid clock
+        // time reads as military-time notation ("2023hrs" -> 20:23), not
+        // an offset — see `time_of_day::parse_military_time`'s doc
+        // comment. A leading sign is left alone (an explicit "+2023h"
+        // still unambiguously means an offset), as are non-Hour units
+        // and short hour counts, which never look like a clock time.
+        let is_military_time = unit == TimeUnit::Hour
+            && !word.starts_with(['+', '-'])
+            && parse_military_time(word).is_some();
+        if !is_military_time {
+            return TokenKind::CompactOffset(value, unit);
+        }
     }
     if let Ok(n) = word.parse::<i64>() {
         return TokenKind::Number(n);
@@ -312,6 +324,31 @@ mod tests {
                 TokenKind::CompactOffset(2, TimeUnit::Week),
                 TokenKind::CompactOffset(-21, TimeUnit::Year),
             ]
+        );
+    }
+
+    #[test]
+    fn unsigned_military_time_shaped_hour_offsets_stay_word_kind() {
+        // "2023hrs" has the compact-offset *shape* (digits + hrs suffix)
+        // but is deferred to `Word` instead, since it's also a valid
+        // clock time — resolved later, contextually, by
+        // `super::split_base_and_time` via `time_of_day::parse`.
+        assert_eq!(classify("2023hrs"), TokenKind::Word);
+        assert_eq!(classify("0800h"), TokenKind::Word);
+    }
+
+    #[test]
+    fn signed_or_short_hour_offsets_stay_compact_offset_kind() {
+        // A leading sign is explicit offset intent; a short hour count
+        // never has the 3-4 digit military-time shape in the first place.
+        assert_eq!(
+            classify("+2023h"),
+            TokenKind::CompactOffset(2023, TimeUnit::Hour)
+        );
+        assert_eq!(classify("2h"), TokenKind::CompactOffset(2, TimeUnit::Hour));
+        assert_eq!(
+            classify("24h"),
+            TokenKind::CompactOffset(24, TimeUnit::Hour)
         );
     }
 
