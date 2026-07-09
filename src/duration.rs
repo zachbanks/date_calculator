@@ -159,84 +159,14 @@ pub enum OutputFormat {
     Short,
 }
 
-/// Renders just the calendar-breakdown portion of a [`DateDiff`] — e.g.
-/// `"6 months, 7 days"`, `"1 day, 7 hours, 9 minutes"`, `"same day"`, or
-/// `"same moment"` — with no total figure attached. This is the
-/// `Long`-format breakdown text; `Short` format has no separate
-/// breakdown, only [`format_total`].
+/// Renders a [`DateDiff`] as a human-readable string in the given style.
 ///
-/// Split out from [`format_human`] so callers that want the total placed
-/// elsewhere in their output (e.g. `main`, which prints it as a trailing
-/// line after the Start/End echo rather than inline) can compose the two
-/// pieces themselves.
-pub fn format_breakdown(d: &DateDiff) -> String {
-    let all_zero = d.years == 0
-        && d.months == 0
-        && d.days == 0
-        && !(d.has_time && (d.hours > 0 || d.minutes > 0));
-
-    if all_zero {
-        return if d.has_time {
-            "same moment".to_string()
-        } else {
-            "same day".to_string()
-        };
-    }
-
-    let mut parts = Vec::new();
-    if d.years > 0 {
-        parts.push(unit_str(d.years, "year"));
-    }
-    if d.months > 0 {
-        parts.push(unit_str(d.months, "month"));
-    }
-    if d.days > 0 || (parts.is_empty() && !d.has_time) {
-        parts.push(unit_str(d.days, "day"));
-    }
-    if d.has_time {
-        if d.hours > 0 {
-            parts.push(unit_str(d.hours, "hour"));
-        }
-        if d.minutes > 0 || parts.is_empty() {
-            parts.push(unit_str(d.minutes, "minute"));
-        }
-    }
-    parts.join(", ")
-}
-
-/// Renders the trailing "total" figure for a [`DateDiff`] in the given
-/// style, with no breakdown text attached: `"N total days"` for a pure
-/// date diff in `Long` format, `"N days"` (or hours/minutes, see
-/// [`total_for_display`]) for `Short`, or the exact `HH:MM:SS` elapsed
-/// span (see [`format_hms`]) for a time-aware `Long` diff.
-pub fn format_total(d: &DateDiff, format: OutputFormat) -> String {
-    match format {
-        OutputFormat::Short => {
-            let (total_value, total_unit) = total_for_display(d);
-            format!(
-                "{} {}",
-                format_with_commas(total_value),
-                pluralize(total_value, total_unit)
-            )
-        }
-        OutputFormat::Long => {
-            if d.has_time {
-                format_hms(d)
-            } else {
-                let (total_value, total_unit) = total_for_display(d);
-                format!(
-                    "{} total {}",
-                    format_with_commas(total_value),
-                    pluralize(total_value, total_unit)
-                )
-            }
-        }
-    }
-}
-
-/// Renders a [`DateDiff`] as a single human-readable string in the given
-/// style: [`format_breakdown`] followed by [`format_total`] in
-/// parentheses (`Long`), or just [`format_total`] alone (`Short`).
+/// When [`DateDiff::has_time`] is `false` this behaves exactly like a
+/// pure date diff (hours/minutes never appear, parenthetical is always
+/// "(N total days)"). When it's `true`, hours and minutes are included in
+/// the breakdown, and the `Long` parenthetical is instead the exact
+/// elapsed span as `HH:MM:SS` (see [`format_hms`]) rather than a rounded
+/// "total N" figure.
 ///
 /// # Examples
 ///
@@ -250,8 +180,59 @@ pub fn format_total(d: &DateDiff, format: OutputFormat) -> String {
 /// ```
 pub fn format_human(d: &DateDiff, format: OutputFormat) -> String {
     match format {
-        OutputFormat::Short => format_total(d, format),
-        OutputFormat::Long => format!("{} ({})", format_breakdown(d), format_total(d, format)),
+        OutputFormat::Short => {
+            let (total_value, total_unit) = total_for_display(d);
+            format!(
+                "{} {}",
+                format_with_commas(total_value),
+                pluralize(total_value, total_unit)
+            )
+        }
+        OutputFormat::Long => {
+            let all_zero = d.years == 0
+                && d.months == 0
+                && d.days == 0
+                && !(d.has_time && (d.hours > 0 || d.minutes > 0));
+
+            let breakdown = if all_zero {
+                if d.has_time {
+                    "same moment".to_string()
+                } else {
+                    "same day".to_string()
+                }
+            } else {
+                let mut parts = Vec::new();
+                if d.years > 0 {
+                    parts.push(unit_str(d.years, "year"));
+                }
+                if d.months > 0 {
+                    parts.push(unit_str(d.months, "month"));
+                }
+                if d.days > 0 || (parts.is_empty() && !d.has_time) {
+                    parts.push(unit_str(d.days, "day"));
+                }
+                if d.has_time {
+                    if d.hours > 0 {
+                        parts.push(unit_str(d.hours, "hour"));
+                    }
+                    if d.minutes > 0 || parts.is_empty() {
+                        parts.push(unit_str(d.minutes, "minute"));
+                    }
+                }
+                parts.join(", ")
+            };
+
+            if d.has_time {
+                format!("{breakdown} ({})", format_hms(d))
+            } else {
+                let (total_value, total_unit) = total_for_display(d);
+                format!(
+                    "{breakdown} ({} total {})",
+                    format_with_commas(total_value),
+                    pluralize(total_value, total_unit)
+                )
+            }
+        }
     }
 }
 

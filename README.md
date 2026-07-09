@@ -25,32 +25,28 @@ all (see [Time of day](#time-of-day)).
 
 ```bash
 $ date_calculator 2026-01-01 2026-07-08
-6 months, 7 days
 Start: Thursday, January 01, 2026
 End:   Wednesday, July 08, 2026
-188 total days
+6 months, 7 days (188 total days)
 
 $ date_calculator today "today plus 2 weeks"
-14 days
-14 total days
+14 days (14 total days)
 
 $ date_calculator --reference 2026-07-08 "today minus three months" today
-3 months
-91 total days
+3 months (91 total days)
 
 $ date_calculator --reference 2026-07-08 --format short 2024-06-15 today
 753 days
 
 $ date_calculator --reference 2026-07-08 2028-04-01   # START defaults to today
-1 year, 8 months, 24 days
-633 total days
+1 year, 8 months, 24 days (633 total days)
 ```
 
-Start/End are always echoed between the breakdown and the total (see
-the first example), as a long-form date (`Weekday, Month DD, YYYY`),
-with a clock time appended only when the expression carried a time of
-day (see [Time of day](#time-of-day)). Later examples in this file
-omit those lines for brevity where they don't add anything new.
+Start/End are always echoed above the result (see the first example),
+as a long-form date (`Weekday, Month DD, YYYY`), with a clock time
+appended only when the expression carried a time of day (see
+[Time of day](#time-of-day)). Later examples in this file omit those
+lines for brevity where they don't add anything new.
 
 ### Date expressions
 
@@ -103,20 +99,17 @@ Examples: `"today plus 2 weeks"`, `"minus three months today"`,
 
 ```bash
 $ date_calculator now wed          # time from right now to next Wednesday
-5 days, 11 hours, 50 minutes
-Start: Thursday, July 09, 2026 12:09
+Start: Thursday, July 09, 2026 12:15
 End:   Wednesday, July 15, 2026 00:00
-131:50:38
+5 days, 11 hours, 44 minutes (131:44:55)
 
 $ date_calculator --reference 2026-07-08 now "last fri"
-5 days
-5 total days
+5 days (5 total days)
 
 $ date_calculator --reference 2026-07-08 today last tue 1500   # no quotes needed
-9 hours
 Start: Wednesday, July 08, 2026 00:00
 End:   Tuesday, July 07, 2026 15:00
-09:00:00
+9 hours (09:00:00)
 ```
 
 ### Time of day
@@ -147,41 +140,37 @@ or military `hrs` notation): `2028-04T1200`, `2028T1200`, `12/10T2pm`,
 
 ```bash
 $ date_calculator --reference 2026-07-08 "yesterday at 1200" today
-12 hours
 Start: Tuesday, July 07, 2026 12:00
 End:   Wednesday, July 08, 2026 00:00
-12:00:00
+12 hours (12:00:00)
 
 $ date_calculator --reference 2026-07-08 "td @ 1pm" "td @ 1pm + 2 hours"
-2 hours
 Start: Wednesday, July 08, 2026 13:00
 End:   Wednesday, July 08, 2026 15:00
-02:00:00
+2 hours (02:00:00)
 
 $ date_calculator --reference 2026-07-08 yd 1600 td 2309
-1 day, 7 hours, 9 minutes
 Start: Tuesday, July 07, 2026 16:00
 End:   Wednesday, July 08, 2026 23:09
-31:09:00
+1 day, 7 hours, 9 minutes (31:09:00)
 
 $ date_calculator --reference 2026-07-08 today 12/10T1234
-5 months, 2 days, 12 hours, 34 minutes
 Start: Wednesday, July 08, 2026 00:00
 End:   Thursday, December 10, 2026 12:34
-3732:34:00
+5 months, 2 days, 12 hours, 34 minutes (3732:34:00)
 ```
 
 When either side has a time of day, the breakdown includes hours/minutes
-and the trailing total line is the exact elapsed span as `HH:MM:SS`
-(`HH` is uncapped, not clamped to 24 — a 31-hour span's total line
-reads `31:09:00`, not a rounded-off "1 total day"). Pure-date diffs (no
-time of day on either side) keep the plain "N total days" total line
-instead, and the Start/End echo omits the clock time, e.g. `Wednesday,
-July 08, 2026` with no trailing `00:00`. `--time-format hour12` switches
-the Start/End clock portion to 12-hour (`1:00 PM` instead of `13:00`)
-when one is shown; it only affects that echoed output, not what's
-accepted as input or the `HH:MM:SS` total line, which is always
-24-hour-style digits.
+and the parenthetical is the exact elapsed span as `HH:MM:SS` (`HH` is
+uncapped, not clamped to 24 — a 31-hour span reads `(31:09:00)`, not a
+rounded-off "(1 total day)"). Pure-date diffs (no time of day on either
+side) keep the plain "(N total days)" parenthetical instead, and the
+Start/End echo above omits the clock time, e.g. `Wednesday, July 08,
+2026` with no trailing `00:00`. `--time-format hour12` switches the
+Start/End clock portion to 12-hour (`1:00 PM` instead of `13:00`) when
+one is shown; it only affects that echoed output, not what's accepted
+as input or the `HH:MM:SS` parenthetical, which is always 24-hour-style
+digits.
 
 Output is colored (green result, dimmed Start/End, red errors) on a
 real terminal, and automatically plain when piped, redirected, or when
@@ -189,10 +178,9 @@ real terminal, and automatically plain when piped, redirected, or when
 
 ### Options
 
-- `-f, --format <long|short>` — `long` (default) shows a calendar
-  breakdown line, then Start/End, then a trailing total-days line, e.g.
-  `2 years, 1 month, 4 days` ... `761 total days`. `short` drops the
-  breakdown line, showing only the total, e.g. `761 days`.
+- `-f, --format <long|short>` — `long` (default) shows Start/End, then a
+  calendar breakdown plus total days, e.g. `2 years, 1 month, 4 days
+  (761 total days)`. `short` shows only total days, e.g. `761 days`.
 - `--time-format <hour24|hour12>` — clock style for the Start/End echo
   when a time of day is involved. Default `hour24`.
 - `--reference <YYYY-MM-DD>` — override what "today" resolves to.

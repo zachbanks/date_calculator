@@ -15,9 +15,9 @@
 
 use chrono::{NaiveDate, NaiveDateTime};
 use clap::Parser;
-use date_calculator::cli::{Cli, Format};
+use date_calculator::cli::Cli;
 use date_calculator::date_expr::{choose_split, parse_date_expr_with_aliases};
-use date_calculator::duration::{diff, format_breakdown, format_total};
+use date_calculator::duration::{diff, format_human};
 use owo_colors::{OwoColorize, Stream, Style};
 use std::path::Path;
 use std::process::ExitCode;
@@ -64,16 +64,6 @@ fn main() -> ExitCode {
     };
 
     let result = diff(start, end);
-    let bold_green = |s: String| {
-        s.if_supports_color(Stream::Stdout, |t| t.style(Style::new().green().bold()))
-            .to_string()
-    };
-
-    // `Short` format has no separate breakdown line — it's nothing but
-    // the total, which is printed last (see below) alongside Start/End.
-    if cli.format == Format::Long {
-        println!("{}", bold_green(format_breakdown(&result)));
-    }
 
     let dimmed = |s: String| {
         s.if_supports_color(Stream::Stdout, |t| t.dimmed())
@@ -84,7 +74,11 @@ fn main() -> ExitCode {
     println!("{}", dimmed(format!("Start: {start_rendered}")));
     println!("{}", dimmed(format!("End:   {end_rendered}")));
 
-    println!("{}", bold_green(format_total(&result, cli.format.into())));
+    let rendered = format_human(&result, cli.format.into());
+    println!(
+        "{}",
+        rendered.if_supports_color(Stream::Stdout, |t| t.style(Style::new().green().bold()))
+    );
 
     ExitCode::SUCCESS
 }
