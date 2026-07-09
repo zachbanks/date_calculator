@@ -27,7 +27,8 @@ fn single_argument_defaults_start_to_today() {
         .args(["--reference", "2026-07-08", "2026-07-22"])
         .assert()
         .success()
-        .stdout(contains("14 days (14 total days)"));
+        .stdout(contains("14 days"))
+        .stdout(contains("14 total days"));
 }
 
 #[test]
@@ -65,18 +66,19 @@ fn four_unquoted_tokens_split_evenly_date_time_date_time() {
         .args(["--reference", "2026-07-08", "yd", "1600", "td", "2300"])
         .assert()
         .success()
-        .stdout(contains("1 day, 7 hours (31:00:00)"))
+        .stdout(contains("1 day, 7 hours"))
         .stdout(contains("Start: Tuesday, July 07, 2026 16:00"))
-        .stdout(contains("End:   Wednesday, July 08, 2026 23:00"));
+        .stdout(contains("End:   Wednesday, July 08, 2026 23:00"))
+        .stdout(contains("31:00:00"));
 }
 
 #[test]
-fn exact_hms_parenthetical_only_appears_for_time_aware_results() {
+fn exact_hms_total_line_only_appears_for_time_aware_results() {
     cmd()
         .args(["--reference", "2026-07-08", "2026-01-01", "2026-02-01"])
         .assert()
         .success()
-        .stdout(contains("total days)"))
+        .stdout(contains("total days"))
         .stdout(contains(":00:00").not());
 }
 
@@ -86,7 +88,8 @@ fn reports_days_between_absolute_dates() {
         .args(["2026-01-01", "2026-01-08"])
         .assert()
         .success()
-        .stdout(contains("7 days (7 total days)"));
+        .stdout(contains("7 days"))
+        .stdout(contains("7 total days"));
 }
 
 #[test]
@@ -104,7 +107,8 @@ fn understands_relative_keywords_and_worded_offsets() {
         .args(["--reference", "2026-07-08", "today", "today plus two weeks"])
         .assert()
         .success()
-        .stdout(contains("14 days (14 total days)"));
+        .stdout(contains("14 days"))
+        .stdout(contains("14 total days"));
 }
 
 #[test]
@@ -145,7 +149,8 @@ fn understands_ago_suffix() {
         .args(["--reference", "2026-07-08", "2 weeks ago", "today"])
         .assert()
         .success()
-        .stdout(contains("14 days (14 total days)"));
+        .stdout(contains("14 days"))
+        .stdout(contains("14 total days"));
 }
 
 #[test]
@@ -181,8 +186,8 @@ fn order_of_arguments_does_not_change_the_magnitude() {
         .unwrap();
     let forward_out = String::from_utf8_lossy(&forward.stdout);
     let backward_out = String::from_utf8_lossy(&backward.stdout);
-    assert!(forward_out.contains("1 day (1 total day)"));
-    assert!(backward_out.contains("1 day (1 total day)"));
+    assert!(forward_out.contains("1 day") && forward_out.contains("1 total day"));
+    assert!(backward_out.contains("1 day") && backward_out.contains("1 total day"));
     assert!(!forward_out.contains("note"));
 }
 
@@ -230,7 +235,8 @@ fn builtin_short_aliases_work_end_to_end() {
         .args(["--reference", "2026-07-08", "td", "tm"])
         .assert()
         .success()
-        .stdout(contains("1 day (1 total day)"));
+        .stdout(contains("1 day"))
+        .stdout(contains("1 total day"));
 }
 
 #[test]
@@ -249,7 +255,8 @@ fn custom_config_alias_is_honored() {
         ])
         .assert()
         .success()
-        .stdout(contains("1 day (1 total day)"));
+        .stdout(contains("1 day"))
+        .stdout(contains("1 total day"));
 }
 
 #[test]
@@ -289,7 +296,8 @@ fn at_connector_with_24_hour_time() {
         ])
         .assert()
         .success()
-        .stdout(contains("1 day, 1 hour (25:00:00)"));
+        .stdout(contains("1 day, 1 hour"))
+        .stdout(contains("25:00:00"));
 }
 
 #[test]
@@ -345,7 +353,8 @@ fn dcalc_now_wed_the_exact_feature_request() {
         .args(["--reference", "2026-07-08", "now", "wed"])
         .assert()
         .success()
-        .stdout(contains("7 days (7 total days)"));
+        .stdout(contains("7 days"))
+        .stdout(contains("7 total days"));
 }
 
 #[test]
@@ -401,13 +410,15 @@ fn weekday_abbreviations_end_to_end() {
         .args(["--reference", "2026-07-08", "now", "f"])
         .assert()
         .success()
-        .stdout(contains("2 days (2 total days)"));
+        .stdout(contains("2 days"))
+        .stdout(contains("2 total days"));
 
     cmd()
         .args(["--reference", "2026-07-08", "now", "monday"])
         .assert()
         .success()
-        .stdout(contains("5 days (5 total days)"));
+        .stdout(contains("5 days"))
+        .stdout(contains("5 total days"));
 }
 
 #[test]
@@ -416,7 +427,8 @@ fn prev_weekday_end_to_end() {
         .args(["--reference", "2026-07-08", "now", "last wed"])
         .assert()
         .success()
-        .stdout(contains("7 days (7 total days)"));
+        .stdout(contains("7 days"))
+        .stdout(contains("7 total days"));
 }
 
 #[test]
