@@ -1,8 +1,8 @@
 //! Offset chunks (`"plus 2 weeks"`, `"-3 months"`, `"+2h"`, `"two days
 //! ago"`) and applying them to a date-time.
 
-use super::token::{LexToken, TokenKind};
 use super::DateExprError;
+use super::token::{LexToken, TokenKind};
 use chrono::{Months, NaiveDateTime};
 
 /// A calendar or clock unit that an offset can be expressed in.
@@ -219,14 +219,12 @@ mod proptests {
         // directly). Year kept well clear of chrono's representable
         // range boundary so +/- a few hundred years of offset can't
         // overflow.
-        (2000i32..=2200, 1u32..=12, 1u32..=28, 0u32..24, 0u32..60).prop_map(
-            |(y, m, d, h, mi)| {
-                NaiveDate::from_ymd_opt(y, m, d)
-                    .unwrap()
-                    .and_hms_opt(h, mi, 0)
-                    .unwrap()
-            },
-        )
+        (2000i32..=2200, 1u32..=12, 1u32..=28, 0u32..24, 0u32..60).prop_map(|(y, m, d, h, mi)| {
+            NaiveDate::from_ymd_opt(y, m, d)
+                .unwrap()
+                .and_hms_opt(h, mi, 0)
+                .unwrap()
+        })
     }
 
     proptest! {

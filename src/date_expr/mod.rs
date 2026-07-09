@@ -80,7 +80,7 @@ pub use split::choose_split;
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
 use std::fmt;
-use token::{lex, LexToken, TokenKind};
+use token::{LexToken, TokenKind, lex};
 
 /// Errors that can occur while parsing a date expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -353,8 +353,14 @@ mod tests {
 
     #[test]
     fn keyword_today() {
-        assert_eq!(parse_date_expr("today", reference()).unwrap(), d(2026, 7, 8));
-        assert_eq!(parse_date_expr("Today", reference()).unwrap(), d(2026, 7, 8));
+        assert_eq!(
+            parse_date_expr("today", reference()).unwrap(),
+            d(2026, 7, 8)
+        );
+        assert_eq!(
+            parse_date_expr("Today", reference()).unwrap(),
+            d(2026, 7, 8)
+        );
         assert_eq!(parse_date_expr("now", reference()).unwrap(), d(2026, 7, 8));
     }
 
@@ -463,9 +469,15 @@ mod tests {
         assert_eq!(parse_date_expr("f", reference()).unwrap(), d(2026, 7, 10)); // Friday
         assert_eq!(parse_date_expr("sa", reference()).unwrap(), d(2026, 7, 11)); // Saturday
         assert_eq!(parse_date_expr("su", reference()).unwrap(), d(2026, 7, 12)); // Sunday
-        assert_eq!(parse_date_expr("tues", reference()).unwrap(), d(2026, 7, 14));
+        assert_eq!(
+            parse_date_expr("tues", reference()).unwrap(),
+            d(2026, 7, 14)
+        );
         assert_eq!(parse_date_expr("thu", reference()).unwrap(), d(2026, 7, 9));
-        assert_eq!(parse_date_expr("thurs", reference()).unwrap(), d(2026, 7, 9));
+        assert_eq!(
+            parse_date_expr("thurs", reference()).unwrap(),
+            d(2026, 7, 9)
+        );
     }
 
     #[test]
@@ -672,8 +684,14 @@ mod tests {
             parse_date_expr("today -2d", reference()).unwrap(),
             d(2026, 7, 6)
         );
-        assert_eq!(parse_date_expr("today 1m", reference()).unwrap(), d(2026, 8, 8));
-        assert_eq!(parse_date_expr("today 1y", reference()).unwrap(), d(2027, 7, 8));
+        assert_eq!(
+            parse_date_expr("today 1m", reference()).unwrap(),
+            d(2026, 8, 8)
+        );
+        assert_eq!(
+            parse_date_expr("today 1y", reference()).unwrap(),
+            d(2027, 7, 8)
+        );
         assert_eq!(
             parse_date_expr("today 2w ago", reference()).unwrap(),
             d(2026, 6, 24)
@@ -807,7 +825,10 @@ mod tests {
     #[test]
     fn unrecognized_date_is_an_error() {
         let err = parse_date_expr("not a date", reference()).unwrap_err();
-        assert_eq!(err, DateExprError::UnrecognizedDate("not a date".to_string()));
+        assert_eq!(
+            err,
+            DateExprError::UnrecognizedDate("not a date".to_string())
+        );
     }
 
     // --- Time of day ---
@@ -879,7 +900,10 @@ mod tests {
 
     #[test]
     fn bare_time_with_no_date_implies_today() {
-        assert_eq!(parse_date_expr("1pm", reference()).unwrap(), dt(2026, 7, 8, 13, 0));
+        assert_eq!(
+            parse_date_expr("1pm", reference()).unwrap(),
+            dt(2026, 7, 8, 13, 0)
+        );
         assert_eq!(
             parse_date_expr("14:30", reference()).unwrap(),
             dt(2026, 7, 8, 14, 30)
@@ -951,9 +975,6 @@ mod tests {
     #[test]
     fn unrecognized_time_is_an_error() {
         let err = parse_date_expr("today at 25:99", reference()).unwrap_err();
-        assert_eq!(
-            err,
-            DateExprError::UnrecognizedTime("25:99".to_string())
-        );
+        assert_eq!(err, DateExprError::UnrecognizedTime("25:99".to_string()));
     }
 }

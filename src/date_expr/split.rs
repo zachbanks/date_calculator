@@ -79,7 +79,11 @@ mod tests {
     fn two_tokens_is_start_then_end() {
         let aliases = KeywordAliases::default();
         assert_eq!(
-            choose_split(&tokens(&["2026-01-01", "2028-04-01"]), reference(), &aliases),
+            choose_split(
+                &tokens(&["2026-01-01", "2028-04-01"]),
+                reference(),
+                &aliases
+            ),
             ("2026-01-01".to_string(), "2028-04-01".to_string())
         );
     }
@@ -88,7 +92,11 @@ mod tests {
     fn prefers_balanced_valid_split_date_time_date_time() {
         let aliases = KeywordAliases::default();
         assert_eq!(
-            choose_split(&tokens(&["yd", "1600", "td", "2300"]), reference(), &aliases),
+            choose_split(
+                &tokens(&["yd", "1600", "td", "2300"]),
+                reference(),
+                &aliases
+            ),
             ("yd 1600".to_string(), "td 2300".to_string())
         );
     }

@@ -201,9 +201,27 @@ fn parse_compact_offset(token: &str) -> Option<(i64, TimeUnit)> {
 /// words that stand for a complete number on their own.
 fn word_to_ones(word: &str) -> Option<i64> {
     const ONES: &[&str] = &[
-        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
-        "nineteen", "twenty",
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+        "twenty",
     ];
     ONES.iter().position(|&w| w == word).map(|n| n as i64)
 }
@@ -234,32 +252,43 @@ mod tests {
 
     #[test]
     fn classifies_operators_and_connectors() {
-        assert_eq!(kinds("+ - plus minus ago at @"), vec![
-            TokenKind::Plus,
-            TokenKind::Minus,
-            TokenKind::Plus,
-            TokenKind::Minus,
-            TokenKind::Ago,
-            TokenKind::At,
-            TokenKind::At,
-        ]);
+        assert_eq!(
+            kinds("+ - plus minus ago at @"),
+            vec![
+                TokenKind::Plus,
+                TokenKind::Minus,
+                TokenKind::Plus,
+                TokenKind::Minus,
+                TokenKind::Ago,
+                TokenKind::At,
+                TokenKind::At,
+            ]
+        );
     }
 
     #[test]
     fn classifies_modifiers() {
         assert_eq!(
             kinds("next prev previous last"),
-            vec![TokenKind::Next, TokenKind::Prev, TokenKind::Prev, TokenKind::Prev]
+            vec![
+                TokenKind::Next,
+                TokenKind::Prev,
+                TokenKind::Prev,
+                TokenKind::Prev
+            ]
         );
     }
 
     #[test]
     fn classifies_weekdays() {
-        assert_eq!(kinds("wed w wednesday"), vec![
-            TokenKind::Weekday(Weekday::Wed),
-            TokenKind::Weekday(Weekday::Wed),
-            TokenKind::Weekday(Weekday::Wed),
-        ]);
+        assert_eq!(
+            kinds("wed w wednesday"),
+            vec![
+                TokenKind::Weekday(Weekday::Wed),
+                TokenKind::Weekday(Weekday::Wed),
+                TokenKind::Weekday(Weekday::Wed),
+            ]
+        );
     }
 
     #[test]
@@ -277,21 +306,27 @@ mod tests {
 
     #[test]
     fn classifies_compact_offsets() {
-        assert_eq!(kinds("+2w -21yrs"), vec![
-            TokenKind::CompactOffset(2, TimeUnit::Week),
-            TokenKind::CompactOffset(-21, TimeUnit::Year),
-        ]);
+        assert_eq!(
+            kinds("+2w -21yrs"),
+            vec![
+                TokenKind::CompactOffset(2, TimeUnit::Week),
+                TokenKind::CompactOffset(-21, TimeUnit::Year),
+            ]
+        );
     }
 
     #[test]
     fn classifies_numbers_digit_and_word_forms() {
-        assert_eq!(kinds("2 +2 -3 two twenty-one"), vec![
-            TokenKind::Number(2),
-            TokenKind::Number(2),
-            TokenKind::Number(-3),
-            TokenKind::Number(2),
-            TokenKind::Number(21),
-        ]);
+        assert_eq!(
+            kinds("2 +2 -3 two twenty-one"),
+            vec![
+                TokenKind::Number(2),
+                TokenKind::Number(2),
+                TokenKind::Number(-3),
+                TokenKind::Number(2),
+                TokenKind::Number(21),
+            ]
+        );
     }
 
     #[test]

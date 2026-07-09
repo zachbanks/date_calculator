@@ -32,8 +32,8 @@ pub(super) fn parse_weekday_word(word: &str) -> Option<Weekday> {
 /// this returns 7, not 0). Matches "next Wednesday" meaning the coming
 /// Wednesday even when today is already Wednesday.
 fn days_until_next(from: Weekday, target: Weekday) -> i64 {
-    let diff = (target.num_days_from_monday() as i64 - from.num_days_from_monday() as i64)
-        .rem_euclid(7);
+    let diff =
+        (target.num_days_from_monday() as i64 - from.num_days_from_monday() as i64).rem_euclid(7);
     if diff == 0 { 7 } else { diff }
 }
 
@@ -41,8 +41,8 @@ fn days_until_next(from: Weekday, target: Weekday) -> i64 {
 /// `target`, strictly in the past (1-7, never 0), mirroring
 /// [`days_until_next`] for "previous"/"last".
 fn days_since_prev(from: Weekday, target: Weekday) -> i64 {
-    let diff = (from.num_days_from_monday() as i64 - target.num_days_from_monday() as i64)
-        .rem_euclid(7);
+    let diff =
+        (from.num_days_from_monday() as i64 - target.num_days_from_monday() as i64).rem_euclid(7);
     if diff == 0 { 7 } else { diff }
 }
 

@@ -312,7 +312,10 @@ mod tests {
     #[test]
     fn same_date_is_zero() {
         let diff = diff(d(2026, 7, 8), d(2026, 7, 8));
-        assert_eq!((diff.years, diff.months, diff.days, diff.total_days), (0, 0, 0, 0));
+        assert_eq!(
+            (diff.years, diff.months, diff.days, diff.total_days),
+            (0, 0, 0, 0)
+        );
         assert!(diff.in_order);
         assert!(!diff.has_time);
     }
@@ -320,7 +323,10 @@ mod tests {
     #[test]
     fn simple_day_difference() {
         let diff = diff(d(2026, 7, 1), d(2026, 7, 8));
-        assert_eq!((diff.years, diff.months, diff.days, diff.total_days), (0, 0, 7, 7));
+        assert_eq!(
+            (diff.years, diff.months, diff.days, diff.total_days),
+            (0, 0, 7, 7)
+        );
     }
 
     #[test]
@@ -374,7 +380,10 @@ mod tests {
     #[test]
     fn format_long_same_day() {
         let diff = diff(d(2026, 1, 1), d(2026, 1, 1));
-        assert_eq!(format_human(&diff, OutputFormat::Long), "same day (0 total days)");
+        assert_eq!(
+            format_human(&diff, OutputFormat::Long),
+            "same day (0 total days)"
+        );
     }
 
     #[test]
@@ -389,7 +398,10 @@ mod tests {
     #[test]
     fn format_long_singular_units() {
         let diff = diff(d(2026, 1, 1), d(2026, 1, 2));
-        assert_eq!(format_human(&diff, OutputFormat::Long), "1 day (1 total day)");
+        assert_eq!(
+            format_human(&diff, OutputFormat::Long),
+            "1 day (1 total day)"
+        );
     }
 
     #[test]
@@ -434,7 +446,10 @@ mod tests {
     fn hour_and_minute_breakdown() {
         // 2026-07-07 12:00 -> 2026-07-08 13:00 is 1 day, 1 hour.
         let diff = diff(dt(2026, 7, 7, 12, 0), dt(2026, 7, 8, 13, 0));
-        assert_eq!((diff.years, diff.months, diff.days, diff.hours, diff.minutes), (0, 0, 1, 1, 0));
+        assert_eq!(
+            (diff.years, diff.months, diff.days, diff.hours, diff.minutes),
+            (0, 0, 1, 1, 0)
+        );
         assert_eq!(diff.total_hours, 25);
         // Long's parenthetical is the exact HH:MM:SS span for a
         // time-aware diff, not a rounded "total N" figure.
@@ -541,14 +556,20 @@ mod proptests {
     /// in the strategy itself — that's not what these properties are
     /// about.
     fn arb_datetime() -> impl Strategy<Value = NaiveDateTime> {
-        (1900i32..=2100, 1u32..=12, 1u32..=28, 0u32..24, 0u32..60, 0u32..60).prop_map(
-            |(y, m, d, h, mi, s)| {
+        (
+            1900i32..=2100,
+            1u32..=12,
+            1u32..=28,
+            0u32..24,
+            0u32..60,
+            0u32..60,
+        )
+            .prop_map(|(y, m, d, h, mi, s)| {
                 NaiveDate::from_ymd_opt(y, m, d)
                     .unwrap()
                     .and_hms_opt(h, mi, s)
                     .unwrap()
-            },
-        )
+            })
     }
 
     proptest! {

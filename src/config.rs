@@ -152,8 +152,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            crate::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases)
-                .unwrap(),
+            crate::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases).unwrap(),
             reference() + chrono::Duration::days(1)
         );
     }
@@ -198,8 +197,7 @@ mod tests {
 
         let aliases = load_from_file(file.path()).unwrap();
         assert_eq!(
-            crate::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases)
-                .unwrap(),
+            crate::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases).unwrap(),
             reference() + chrono::Duration::days(1)
         );
     }

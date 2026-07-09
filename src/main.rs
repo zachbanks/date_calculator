@@ -70,7 +70,10 @@ fn main() -> ExitCode {
         rendered.if_supports_color(Stream::Stdout, |t| t.style(Style::new().green().bold()))
     );
 
-    let dimmed = |s: String| s.if_supports_color(Stream::Stdout, |t| t.dimmed()).to_string();
+    let dimmed = |s: String| {
+        s.if_supports_color(Stream::Stdout, |t| t.dimmed())
+            .to_string()
+    };
     let start_rendered = cli.time_format.render(start, result.has_time);
     let end_rendered = cli.time_format.render(end, result.has_time);
     println!("{}", dimmed(format!("Start: {start_rendered}")));

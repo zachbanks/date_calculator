@@ -298,7 +298,12 @@ fn at_sign_with_12_hour_time_and_offset() {
     // anchor for both sides, so the "+2 hours" offset on END alone
     // should show up as a clean "2 hours" diff.
     cmd()
-        .args(["--reference", "2026-07-08", "td @ 1pm", "td @ 1pm + 2 hours"])
+        .args([
+            "--reference",
+            "2026-07-08",
+            "td @ 1pm",
+            "td @ 1pm + 2 hours",
+        ])
         .assert()
         .success()
         .stdout(contains("2 hours"));
