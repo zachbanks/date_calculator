@@ -26,9 +26,11 @@ use clap::{Parser, ValueEnum};
 /// A time of day can be attached with `at` or `@`, e.g.
 /// `"yesterday at 1200"` or `"td @ 1pm"`, in 24-hour (`14:30`, `1430`) or
 /// 12-hour (`2pm`, `2:30pm`) form; a bare time with no date (`"1pm"`)
-/// implies today. When either side has a time of day, the result includes
-/// an hours/minutes breakdown and the resolved start/end are echoed below
-/// it, formatted per `--time-format`.
+/// implies today. An ISO-8601-style `T` also glues a date directly to a
+/// time with no space, e.g. `12/10T1234` or `2025-12-01T12:23:23`. When
+/// either side has a time of day, the result includes an hours/minutes
+/// breakdown and the resolved start/end are echoed below it, formatted
+/// per `--time-format`.
 ///
 /// A day of the week (`mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`,
 /// full names, or single letters `m`/`t`/`w`/`r`/`f`) means the *next*
@@ -64,6 +66,8 @@ EXAMPLES:
         date_calculator \"td @ 1pm\" \"td @ 1pm + 2 hours\"
         date_calculator yd 1600 td 2300     # unquoted date+time pairs
         date_calculator --time-format hour12 \"td @ 1pm\" \"td @ 3pm\"
+        date_calculator today 12/10T1234    # ISO-style \"T\" separator
+        date_calculator today 2025-12-01T12:23:23
 
     Output format:
         date_calculator --format short 2024-06-15 today

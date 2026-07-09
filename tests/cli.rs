@@ -468,6 +468,32 @@ fn pure_date_result_echoes_start_end_as_long_dates_with_no_time() {
 }
 
 #[test]
+fn iso_t_separator_the_two_exact_reported_examples() {
+    // "12/10T1234" and "2025-12-01T12:23:23": the literal reported
+    // examples for gluing a time onto a date with "T" instead of "at"/"@".
+    cmd()
+        .args(["--reference", "2026-07-08", "today", "12/10T1234"])
+        .assert()
+        .success()
+        .stdout(contains("End:   Thursday, December 10, 2026 12:34"));
+
+    cmd()
+        .args(["--reference", "2026-07-08", "today", "2025-12-01T12:23:23"])
+        .assert()
+        .success()
+        .stdout(contains("End:   Monday, December 01, 2025 12:23"));
+}
+
+#[test]
+fn iso_t_separator_uppercase_t_works_same_as_lowercase() {
+    cmd()
+        .args(["--reference", "2026-07-08", "today", "12/10t1234"])
+        .assert()
+        .success()
+        .stdout(contains("End:   Thursday, December 10, 2026 12:34"));
+}
+
+#[test]
 fn unrecognized_time_of_day_is_an_error() {
     cmd()
         .args(["--reference", "2026-07-08", "today at 25:99", "today"])

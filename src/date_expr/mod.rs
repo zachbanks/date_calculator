@@ -57,7 +57,13 @@
 //!    keyword or weekday immediately followed by a bare time needs no
 //!    connector at all (`"yd 1600"`, `"td 2300"`, `"last tue 1500"`) —
 //!    safe because a keyword/weekday is one unambiguous token, unlike a
-//!    two-part absolute date such as `"April 2028"`.
+//!    two-part absolute date such as `"April 2028"`. An ISO-8601-style
+//!    `T` glues a date directly to a time with no space at all
+//!    (`"12/10T1234"`, `"2025-12-01T12:23:23"`) — handled at the lexer
+//!    level ([`token::lex`]), which expands it into a date fragment, a
+//!    synthetic `at` connector, and a time fragment, so it reuses this
+//!    same connector-based splitting rather than needing its own case
+//!    here.
 //!
 //! Relative keywords resolve through [`KeywordAliases`], which comes
 //! pre-populated with built-ins (`today`/`now`/`td`,
@@ -1035,5 +1041,113 @@ mod tests {
     fn unrecognized_time_is_an_error() {
         let err = parse_date_expr("today at 25:99", reference()).unwrap_err();
         assert_eq!(err, DateExprError::UnrecognizedTime("25:99".to_string()));
+    }
+
+    // --- ISO-8601-style "T" date/time separator ---
+
+    #[test]
+    fn iso_t_separator_glues_slash_date_to_bare_4_digit_time() {
+        // The other exact reported example: "12/10T1234".
+        assert_eq!(
+            parse_date_expr("12/10T1234", reference()).unwrap(),
+            dt(2026, 12, 10, 12, 34)
+        );
+    }
+
+    #[test]
+    fn iso_t_separator_glues_full_iso_date_to_time_with_seconds() {
+        assert_eq!(
+            parse_date_expr("2025-12-01T12:23:23", reference()).unwrap(),
+            NaiveDate::from_ymd_opt(2025, 12, 1)
+                .unwrap()
+                .and_hms_opt(12, 23, 23)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn iso_t_separator_is_case_insensitive() {
+        assert_eq!(
+            parse_date_expr("2025-12-01t12:23:23", reference()).unwrap(),
+            parse_date_expr("2025-12-01T12:23:23", reference()).unwrap()
+        );
+    }
+
+    #[test]
+    fn iso_t_separator_works_with_dash_date_and_colon_time_no_seconds() {
+        assert_eq!(
+            parse_date_expr("12-10T12:34", reference()).unwrap(),
+            dt(2026, 12, 10, 12, 34)
+        );
+    }
+
+    #[test]
+    fn iso_t_separator_works_with_12_hour_and_military_time() {
+        assert_eq!(
+            parse_date_expr("12/10T2pm", reference()).unwrap(),
+            dt(2026, 12, 10, 14, 0)
+        );
+        assert_eq!(
+            parse_date_expr("12/17T2023hrs", reference()).unwrap(),
+            dt(2026, 12, 17, 20, 23)
+        );
+    }
+
+    #[test]
+    fn iso_t_separator_works_with_full_year_explicit_date() {
+        assert_eq!(
+            parse_date_expr("07/08/2020T0900", reference()).unwrap(),
+            dt(2020, 7, 8, 9, 0)
+        );
+    }
+
+    #[test]
+    fn iso_t_separator_works_with_year_month_and_bare_year_dates() {
+        // Day (and month, for the bare-year case) default the same way
+        // they would without a "T" time attached.
+        assert_eq!(
+            parse_date_expr("2028-04T1200", reference()).unwrap(),
+            dt(2028, 4, 1, 12, 0)
+        );
+        assert_eq!(
+            parse_date_expr("2028T1200", reference()).unwrap(),
+            dt(2028, 1, 1, 12, 0)
+        );
+    }
+
+    #[test]
+    fn iso_t_separator_combines_with_a_trailing_offset() {
+        assert_eq!(
+            parse_date_expr("2025-12-01T12:00 +2 days", reference()).unwrap(),
+            NaiveDate::from_ymd_opt(2025, 12, 3)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap()
+        );
+        assert_eq!(
+            parse_date_expr("2025-12-01T12:00 +2d", reference()).unwrap(),
+            NaiveDate::from_ymd_opt(2025, 12, 3)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn iso_t_separator_invalid_time_is_still_an_error() {
+        let err = parse_date_expr("12/10T99", reference()).unwrap_err();
+        assert_eq!(err, DateExprError::UnrecognizedTime("99".to_string()));
+    }
+
+    #[test]
+    fn t_containing_words_without_iso_shape_are_unaffected() {
+        // Regression guard: weekday abbreviations and the "at" connector
+        // itself both contain a 't' but must keep behaving exactly as
+        // before — no accidental splitting.
+        assert_eq!(parse_date_expr("sat", reference()).unwrap(), d(2026, 7, 11));
+        assert_eq!(
+            parse_date_expr("today at 1200", reference()).unwrap(),
+            dt(2026, 7, 8, 12, 0)
+        );
     }
 }

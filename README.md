@@ -131,6 +131,13 @@ is already present, a leftover bare 3-4 digit token is read as a clock
 time rather than a bare year, since nobody offsets a bare year by days
 in practice.
 
+An ISO-8601-style `T` glues a date directly to a time with no space and
+no `at`/`@`, e.g. `12/10T1234` or `2025-12-01T12:23:23` (`T` is
+case-insensitive). This works with any absolute date form — full,
+year+month, or bare year — and any time-of-day form (24-hour, 12-hour,
+or military `hrs` notation): `2028-04T1200`, `2028T1200`, `12/10T2pm`,
+`12/17T2023hrs`.
+
 ```bash
 $ date_calculator --reference 2026-07-08 "yesterday at 1200" today
 12 hours (12:00:00)
@@ -146,6 +153,11 @@ $ date_calculator --reference 2026-07-08 yd 1600 td 2309
 1 day, 7 hours, 9 minutes (31:09:00)
 Start: Tuesday, July 07, 2026 16:00
 End:   Wednesday, July 08, 2026 23:09
+
+$ date_calculator --reference 2026-07-08 today 12/10T1234
+5 months, 2 days, 12 hours, 34 minutes (3732:34:00)
+Start: Wednesday, July 08, 2026 00:00
+End:   Thursday, December 10, 2026 12:34
 ```
 
 When either side has a time of day, the breakdown includes hours/minutes

@@ -81,17 +81,87 @@ pub(super) enum TokenKind {
 }
 
 /// Lowercases and comma-strips `input`, splits it on whitespace, and
-/// classifies each resulting word into a [`LexToken`].
+/// classifies each resulting word into one or more [`LexToken`]s (see
+/// [`lex_word`]).
 pub(super) fn lex(input: &str) -> Vec<LexToken> {
     input
         .to_lowercase()
         .replace(',', " ")
         .split_whitespace()
-        .map(|word| LexToken {
-            raw: word.to_string(),
-            kind: classify(word),
-        })
+        .flat_map(lex_word)
         .collect()
+}
+
+/// Lexes a single whitespace-separated word. Ordinarily this is just one
+/// token, but an ISO-8601-style `<date>T<time>` glued word (e.g.
+/// `"12/10t1234"`, `"2025-12-01t12:23:23"`) expands into three: the date
+/// fragment, a synthetic [`TokenKind::At`] connector, and the time
+/// fragment. That lets the rest of the grammar handle it for free — it
+/// already knows how to split a date from a time on an explicit `at`/`@`
+/// token (see [`super::split_base_and_time`]), regardless of what the
+/// date part looks like.
+fn lex_word(word: &str) -> Vec<LexToken> {
+    if let Some((date_part, time_part)) = split_iso_t(word) {
+        return vec![
+            LexToken {
+                raw: date_part.to_string(),
+                kind: classify(date_part),
+            },
+            LexToken {
+                raw: "t".to_string(),
+                kind: TokenKind::At,
+            },
+            LexToken {
+                raw: time_part.to_string(),
+                kind: classify(time_part),
+            },
+        ];
+    }
+    vec![LexToken {
+        raw: word.to_string(),
+        kind: classify(word),
+    }]
+}
+
+/// Splits a glued `<date>t<time>` word at its `t`, e.g. `"12/10t1234"` ->
+/// `("12/10", "1234")` or `"2025-12-01t12:23:23"` -> `("2025-12-01",
+/// "12:23:23")`. Only matches when the left side is shaped like a numeric
+/// date fragment ([`looks_like_date_fragment`]) and the right side is
+/// shaped like a clock time ([`looks_like_time_fragment`]) — narrow
+/// enough that it can't collide with an ordinary word that happens to
+/// contain a `t`, e.g. a weekday abbreviation (`"sat"`), `"at"` itself, or
+/// `"next"`/`"last"` — all of which fail one side of the shape check (an
+/// empty or letter-led half).
+fn split_iso_t(word: &str) -> Option<(&str, &str)> {
+    let (date_part, time_part) = word.split_once('t')?;
+    if looks_like_date_fragment(date_part) && looks_like_time_fragment(time_part) {
+        Some((date_part, time_part))
+    } else {
+        None
+    }
+}
+
+/// Whether `s` is shaped like a numeric absolute-date fragment: non-empty,
+/// starting with a digit, and containing only digits, `/`, or `-`.
+fn looks_like_date_fragment(s: &str) -> bool {
+    !s.is_empty()
+        && s.starts_with(|c: char| c.is_ascii_digit())
+        && s.chars()
+            .all(|c| c.is_ascii_digit() || c == '/' || c == '-')
+}
+
+/// Whether `s` is shaped like a clock-time fragment: digits and `:`,
+/// optionally followed by an `am`/`pm`/`h`/`hr`/`hrs` suffix (mirroring
+/// the forms [`super::time_of_day::parse`] accepts).
+fn looks_like_time_fragment(s: &str) -> bool {
+    let core = s
+        .strip_suffix("hrs")
+        .or_else(|| s.strip_suffix("hr"))
+        .or_else(|| s.strip_suffix('h'))
+        .or_else(|| s.strip_suffix("am"))
+        .or_else(|| s.strip_suffix("pm"))
+        .unwrap_or(s);
+    !core.is_empty() && core.chars().all(|c| c.is_ascii_digit() || c == ':')
 }
 
 /// Classifies a single already-lowercased word. See [module docs](self)
@@ -394,6 +464,60 @@ mod tests {
         let tokens = lex("0600");
         assert_eq!(tokens[0].kind, TokenKind::Number(600));
         assert_eq!(tokens[0].raw, "0600");
+    }
+
+    #[test]
+    fn iso_t_glued_date_time_expands_into_date_at_time() {
+        // "12/10t1234" -> ["12/10", At, "1234"], matching what "12/10 at
+        // 1234" would lex to (the At token is what lets
+        // `split_base_and_time` split it, for free).
+        assert_eq!(
+            kinds("12/10t1234"),
+            vec![TokenKind::Word, TokenKind::At, TokenKind::Number(1234)]
+        );
+        let tokens = lex("12/10t1234");
+        assert_eq!(
+            tokens.iter().map(|t| t.raw.as_str()).collect::<Vec<_>>(),
+            vec!["12/10", "t", "1234"]
+        );
+    }
+
+    #[test]
+    fn iso_t_glued_full_datetime_with_seconds() {
+        let tokens = lex("2025-12-01t12:23:23");
+        assert_eq!(
+            tokens.iter().map(|t| t.raw.as_str()).collect::<Vec<_>>(),
+            vec!["2025-12-01", "t", "12:23:23"]
+        );
+        assert_eq!(tokens[1].kind, TokenKind::At);
+    }
+
+    #[test]
+    fn iso_t_glued_time_with_am_pm_or_military_suffix() {
+        assert_eq!(
+            lex("12/10t2pm")
+                .iter()
+                .map(|t| t.raw.as_str())
+                .collect::<Vec<_>>(),
+            vec!["12/10", "t", "2pm"]
+        );
+        assert_eq!(
+            lex("12/17t2023hrs")
+                .iter()
+                .map(|t| t.raw.as_str())
+                .collect::<Vec<_>>(),
+            vec!["12/17", "t", "2023hrs"]
+        );
+    }
+
+    #[test]
+    fn words_containing_t_without_the_iso_shape_stay_single_tokens() {
+        // Weekday abbreviations, "at" itself, and "next"/"last" all
+        // contain a 't' but don't have a date-shaped left half and a
+        // non-empty time-shaped right half, so they lex as normal.
+        for word in ["sat", "saturday", "at", "next", "last", "today"] {
+            assert_eq!(lex(word).len(), 1, "{word:?} should lex as one token");
+        }
     }
 
     #[test]
