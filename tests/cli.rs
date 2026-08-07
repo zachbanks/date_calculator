@@ -112,6 +112,16 @@ fn understands_relative_keywords_and_worded_offsets() {
 }
 
 #[test]
+fn offset_target_echoes_a_projected_date() {
+    cmd()
+        .args(["--reference", "2026-07-08", "yd", "+10w"])
+        .assert()
+        .success()
+        .stdout(contains("Projected: Wednesday, September 16, 2026"))
+        .stdout(contains("2 months, 9 days (71 total days)"));
+}
+
+#[test]
 fn compact_shorthand_starting_with_a_hyphen_is_not_mistaken_for_a_flag() {
     // Regression test: clap treats leading "-" as a flag by default,
     // which broke "td -21y" with "unexpected argument" before start/end

@@ -158,6 +158,25 @@ pub fn parse_date_expr(
     parse_date_expr_with_aliases(input, reference, &KeywordAliases::default())
 }
 
+/// Returns whether `input` contains at least one recognized date/time
+/// offset chunk, such as `"+10w"`, `"minus 3 days"`, or `"+2 hours"`.
+///
+/// The CLI uses this only to decide whether to show a `Projected:` target
+/// line. Parsing itself still goes through [`parse_date_expr_with_aliases`].
+pub fn contains_offset(input: &str) -> bool {
+    let tokens = lex(input);
+    let mut i = 0;
+
+    while i < tokens.len() {
+        if offset::try_consume(&tokens[i..]).is_some() {
+            return true;
+        }
+        i += 1;
+    }
+
+    false
+}
+
 /// Like [`parse_date_expr`], but resolves relative keywords through a
 /// caller-supplied [`KeywordAliases`] table instead of just the built-ins.
 pub fn parse_date_expr_with_aliases(

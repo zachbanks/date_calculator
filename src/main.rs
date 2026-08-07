@@ -16,7 +16,7 @@
 use chrono::{NaiveDate, NaiveDateTime};
 use clap::Parser;
 use date_calculator::cli::Cli;
-use date_calculator::date_expr::{choose_split, parse_date_expr_with_aliases};
+use date_calculator::date_expr::{choose_split, contains_offset, parse_date_expr_with_aliases};
 use date_calculator::duration::{diff, format_human};
 use owo_colors::{OwoColorize, Stream, Style};
 use std::path::Path;
@@ -73,6 +73,10 @@ fn main() -> ExitCode {
     let end_rendered = cli.time_format.render(end, result.has_time);
     println!("{}", dimmed(format!("Start: {start_rendered}")));
     println!("{}", dimmed(format!("End:   {end_rendered}")));
+
+    if contains_offset(&end_expr) {
+        println!("{}", dimmed(format!("Projected: {end_rendered}")));
+    }
 
     let rendered = format_human(&result, cli.format.into());
     println!(

@@ -35,6 +35,12 @@ $ date_calculator today "today plus 2 weeks"
 $ date_calculator --reference 2026-07-08 "today minus three months" today
 3 months (91 total days)
 
+$ date_calculator --reference 2026-07-08 yd +10w
+Start: Tuesday, July 07, 2026
+End:   Wednesday, September 16, 2026
+Projected: Wednesday, September 16, 2026
+2 months, 9 days (71 total days)
+
 $ date_calculator --reference 2026-07-08 --format short 2024-06-15 today
 753 days
 
@@ -45,8 +51,10 @@ $ date_calculator --reference 2026-07-08 2028-04-01   # START defaults to today
 Start/End are always echoed above the result (see the first example),
 as a long-form date (`Weekday, Month DD, YYYY`), with a clock time
 appended only when the expression carried a time of day (see
-[Time of day](#time-of-day)). Later examples in this file omit those
-lines for brevity where they don't add anything new.
+[Time of day](#time-of-day)). When END includes an offset calculation,
+`Projected:` repeats the resolved target so the resulting date/time is
+easy to spot. Later examples in this file omit these lines for brevity
+where they don't add anything new.
 
 ### Date expressions
 
