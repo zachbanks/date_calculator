@@ -160,6 +160,28 @@ pub enum TimeFormat {
 }
 
 impl TimeFormat {
+    /// Renders the compact target form used on an offset calculation's
+    /// result line, e.g. `"Wed, Sept 16, 2026"`. A time is appended only
+    /// when the calculation carries a time of day.
+    pub fn format_projected(self, dt: chrono::NaiveDateTime, has_time: bool) -> String {
+        // chrono abbreviates September as "Sep"; use the familiar "Sept"
+        // spelling in this compact, human-facing result format.
+        let date = dt
+            .format("%a, %b %-d, %Y")
+            .to_string()
+            .replace(", Sep ", ", Sept ");
+
+        if has_time {
+            let time = match self {
+                TimeFormat::Hour24 => dt.format("%H:%M").to_string(),
+                TimeFormat::Hour12 => dt.format("%-I:%M %p").to_string(),
+            };
+            format!("{date} {time}")
+        } else {
+            date
+        }
+    }
+
     /// Renders `dt` as a long-form date (`Weekday, Month DD, YYYY`)
     /// followed by a clock time in this format, e.g.
     /// `"Wednesday, July 08, 2026 14:30"` or
@@ -241,6 +263,22 @@ mod tests {
         assert_eq!(
             TimeFormat::Hour12.render(dt, true),
             "Wednesday, July 08, 2026 2:30 PM"
+        );
+    }
+
+    #[test]
+    fn projected_format_is_compact_and_keeps_time_when_present() {
+        let dt = chrono::NaiveDate::from_ymd_opt(2026, 9, 16)
+            .unwrap()
+            .and_hms_opt(14, 30, 0)
+            .unwrap();
+        assert_eq!(
+            TimeFormat::Hour24.format_projected(dt, false),
+            "Wed, Sept 16, 2026"
+        );
+        assert_eq!(
+            TimeFormat::Hour12.format_projected(dt, true),
+            "Wed, Sept 16, 2026 2:30 PM"
         );
     }
 }

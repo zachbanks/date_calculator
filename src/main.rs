@@ -74,14 +74,18 @@ fn main() -> ExitCode {
     println!("{}", dimmed(format!("Start: {start_rendered}")));
     println!("{}", dimmed(format!("End:   {end_rendered}")));
 
-    if contains_offset(&end_expr) {
-        println!("{}", dimmed(format!("Projected: {end_rendered}")));
-    }
-
     let rendered = format_human(&result, cli.format.into());
+    let result_line = if contains_offset(&end_expr) {
+        format!(
+            "{} :: {rendered}",
+            cli.time_format.format_projected(end, result.has_time)
+        )
+    } else {
+        rendered
+    };
     println!(
         "{}",
-        rendered.if_supports_color(Stream::Stdout, |t| t.style(Style::new().green().bold()))
+        result_line.if_supports_color(Stream::Stdout, |t| t.style(Style::new().green().bold()))
     );
 
     ExitCode::SUCCESS

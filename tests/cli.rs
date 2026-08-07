@@ -112,13 +112,15 @@ fn understands_relative_keywords_and_worded_offsets() {
 }
 
 #[test]
-fn offset_target_echoes_a_projected_date() {
+fn offset_target_merges_the_projected_date_into_the_result_line() {
     cmd()
         .args(["--reference", "2026-07-08", "yd", "+10w"])
         .assert()
         .success()
-        .stdout(contains("Projected: Wednesday, September 16, 2026"))
-        .stdout(contains("2 months, 9 days (71 total days)"));
+        .stdout(contains(
+            "Wed, Sept 16, 2026 :: 2 months, 9 days (71 total days)",
+        ))
+        .stdout(contains("Projected:").not());
 }
 
 #[test]
