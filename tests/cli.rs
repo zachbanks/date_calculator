@@ -525,3 +525,20 @@ fn unrecognized_time_of_day_is_an_error() {
         .failure()
         .stderr(contains("could not parse \"25:99\" as a time of day"));
 }
+
+#[test]
+fn offset_glued_to_a_date_with_no_spaces() {
+    // Date first or offset first, both resolve to the same target.
+    for expr in ["11/24/2026+90d", "90d+11/24/2026"] {
+        cmd()
+            .args(["--reference", "2026-12-05", expr])
+            .assert()
+            .success()
+            .stdout(contains("End:   Monday, February 22, 2027"));
+    }
+    cmd()
+        .args(["--reference", "2026-12-05", "11/24/2026-90d"])
+        .assert()
+        .success()
+        .stdout(contains("End:   Wednesday, August 26, 2026"));
+}

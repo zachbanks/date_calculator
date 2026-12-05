@@ -100,6 +100,9 @@ appear in either order:
   Compact shorthand also works: a signed number glued directly to a
   unit with no space, e.g. `+2w`, `-3d`, `1m`, `1y`, or `-21yrs`,
   `+2wks`, `1mos`.
+  An offset can also be glued straight onto a date with no space, in
+  either order: `11/24/2026+90d`, `2026-11-24-90d`, `td+1m+2w`, or
+  `90d+11/24/2026` (offset first takes only a `+` connector).
 
 Examples: `"today plus 2 weeks"`, `"minus three months today"`,
 `"2 weeks ago"`, `"today plus 1 month plus 10 days"`, `"today +2w"`,

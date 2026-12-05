@@ -101,6 +101,22 @@ pub(super) fn lex(input: &str) -> Vec<LexToken> {
 /// token (see [`super::split_base_and_time`]), regardless of what the
 /// date part looks like.
 fn lex_word(word: &str) -> Vec<LexToken> {
+    if let Some((base, offset)) = split_trailing_offset(word) {
+        let mut tokens = lex_word(base);
+        tokens.push(LexToken {
+            raw: offset.to_string(),
+            kind: classify(offset),
+        });
+        return tokens;
+    }
+    if let Some((offset, base)) = split_leading_offset(word) {
+        let mut tokens = vec![LexToken {
+            raw: offset.to_string(),
+            kind: classify(offset),
+        }];
+        tokens.extend(lex_word(base));
+        return tokens;
+    }
     if let Some((date_part, time_part)) = split_iso_t(word) {
         return vec![
             LexToken {
@@ -121,6 +137,32 @@ fn lex_word(word: &str) -> Vec<LexToken> {
         raw: word.to_string(),
         kind: classify(word),
     }]
+}
+
+/// Splits a signed compact offset glued to the end of a word, e.g.
+/// `"11/24/2026+90d"` -> `("11/24/2026", "+90d")` or `"2026-11-24-90d"` ->
+/// `("2026-11-24", "-90d")`. Uses the rightmost `+`/`-` whose right side
+/// is a whole compact offset, so the caller can recurse on the left side
+/// to peel off a chain (`"td+1m+2w"`). The `-` inside a date never
+/// matches, because `"-11"` or `"-24"` has no unit suffix.
+fn split_trailing_offset(word: &str) -> Option<(&str, &str)> {
+    word.char_indices()
+        .filter(|&(i, c)| i > 0 && (c == '+' || c == '-'))
+        .map(|(i, _)| word.split_at(i))
+        .rfind(|(_, offset)| matches!(classify(offset), TokenKind::CompactOffset(..)))
+}
+
+/// Splits a compact offset glued to the front of a word with `+`, e.g.
+/// `"90d+11/24/2026"` -> `("90d", "11/24/2026")`. The `+` is only a
+/// connector and is dropped. A `-` connector is not accepted here:
+/// `"90d-11/24/2026"` has no clear meaning.
+fn split_leading_offset(word: &str) -> Option<(&str, &str)> {
+    word.char_indices()
+        .filter(|&(i, c)| i > 0 && c == '+')
+        .map(|(i, _)| (&word[..i], &word[i + 1..]))
+        .find(|(offset, base)| {
+            !base.is_empty() && matches!(classify(offset), TokenKind::CompactOffset(..))
+        })
 }
 
 /// Splits a glued `<date>t<time>` word at its `t`, e.g. `"12/10t1234"` ->
@@ -518,6 +560,52 @@ mod tests {
         for word in ["sat", "saturday", "at", "next", "last", "today"] {
             assert_eq!(lex(word).len(), 1, "{word:?} should lex as one token");
         }
+    }
+
+    #[test]
+    fn trailing_glued_offset_splits_off_the_base() {
+        let raws = |s: &str| lex(s).into_iter().map(|t| t.raw).collect::<Vec<_>>();
+        assert_eq!(raws("11/24/2026+90d"), vec!["11/24/2026", "+90d"]);
+        assert_eq!(raws("2026-11-24-90d"), vec!["2026-11-24", "-90d"]);
+        assert_eq!(raws("td+1m+2w"), vec!["td", "+1m", "+2w"]);
+        assert_eq!(raws("12/10t1234+2h"), vec!["12/10", "t", "1234", "+2h"]);
+        assert_eq!(
+            kinds("11/24/2026+90d"),
+            vec![TokenKind::Word, TokenKind::CompactOffset(90, TimeUnit::Day)]
+        );
+    }
+
+    #[test]
+    fn leading_glued_offset_drops_the_plus_connector() {
+        assert_eq!(
+            lex("90d+11/24/2026")
+                .into_iter()
+                .map(|t| t.raw)
+                .collect::<Vec<_>>(),
+            vec!["90d", "11/24/2026"]
+        );
+        assert_eq!(
+            kinds("90d+11/24/2026"),
+            vec![TokenKind::CompactOffset(90, TimeUnit::Day), TokenKind::Word]
+        );
+    }
+
+    #[test]
+    fn plain_dates_and_lone_offsets_do_not_split() {
+        // The dashes in a date are never followed by a unit suffix, and a
+        // sign at the start of a word belongs to the offset itself.
+        for word in [
+            "2026-11-24",
+            "07-08-2026",
+            "2028-04",
+            "-3d",
+            "+2w",
+            "twenty-one",
+        ] {
+            assert_eq!(lex(word).len(), 1, "{word:?} should lex as one token");
+        }
+        // A "-" connector before a date has no clear meaning: no split.
+        assert_eq!(lex("90d-11/24/2026").len(), 1);
     }
 
     #[test]
