@@ -5,7 +5,7 @@
  */
 import { installCards } from "./cards.ts";
 import { $, closest, onPageReady } from "./dom.ts";
-import { installForms, restoreSheets } from "./forms.ts";
+import { installForms, restoreGuide, restoreSheets } from "./forms.ts";
 import { shownText } from "./format.ts";
 import { installKeys } from "./keys.ts";
 import { installPalette, togglePalette } from "./palette.ts";
@@ -53,6 +53,7 @@ function boot(): void {
   startEntryTimer();
   startClock();
   restoreSheets();
+  restoreGuide();
   if (location.hash === "#edit") $<HTMLInputElement>("#edit input[name=title]")?.focus();
 }
 

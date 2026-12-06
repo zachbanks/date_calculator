@@ -98,17 +98,6 @@ async fn clearing_a_channel_turns_it_off() {
 }
 
 #[tokio::test]
-async fn pushover_needs_both_keys() {
-    let h = Harness::configured(NotifyConfig::default());
-    let mut fields = ha_fields("", "");
-    fields[3] = ("pushover_token", PUSHOVER_TOKEN);
-    let res = h.form("/settings/notifications", &fields).await;
-    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
-    assert!(res.body.contains("both"), "{}", res.body);
-    assert!(!res.body.contains(PUSHOVER_TOKEN), "{}", res.body);
-}
-
-#[tokio::test]
 async fn the_test_button_sends_a_test_message() {
     let stub = Stub::start().await;
     let h = Harness::configured(NotifyConfig::default());

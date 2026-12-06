@@ -1,7 +1,7 @@
 //! Notification settings: saved sender details over the server
 //! environment, applied to the live senders as soon as they change.
 
-use super::{App, AppError, AppResult};
+use super::{App, AppError, AppResult, ChannelStatus};
 use crate::model::Channel;
 use crate::sender::{self, Message, NotifyConfig, SendOutcome, Sender};
 use std::sync::Arc;
@@ -45,8 +45,8 @@ pub struct NotifyView {
     pub ha_token: Source,
     pub pushover_token: Source,
     pub pushover_user: Source,
-    pub ha_ready: bool,
-    pub pushover_ready: bool,
+    pub ha_status: ChannelStatus,
+    pub pushover_status: ChannelStatus,
 }
 
 impl App {
@@ -102,18 +102,19 @@ impl App {
             ha_token: source(&saved.ha_token, &env.ha_token),
             pushover_token: source(&saved.pushover_token, &env.pushover_token),
             pushover_user: source(&saved.pushover_user, &env.pushover_user),
-            ha_ready: live.is_ready(Channel::Ha),
-            pushover_ready: live.is_ready(Channel::Pushover),
+            ha_status: self.channel_status(Channel::Ha, &live)?,
+            pushover_status: self.channel_status(Channel::Pushover, &live)?,
         })
     }
 
     /// Saves the notification settings and applies them right away.
     pub fn update_notify(&self, input: NotifyInput) -> AppResult<NotifyView> {
-        {
-            let c = self.saved_with(input)?;
-            check(&c.over(&self.env_notify.clone().unwrap_or_default()))?;
-            self.db().save_notify_config(&c)?;
-        }
+        let env = self.env_notify.clone().unwrap_or_default();
+        let before = self.db().notify_config()?.over(&env);
+        let after = self.saved_with(input)?;
+        check(&after.over(&env))?;
+        self.db().save_notify_config(&after)?;
+        self.reset_changed(&before, &after.over(&env))?;
         self.rebuild_senders()?;
         self.notify_view()
     }
@@ -144,7 +145,11 @@ impl App {
             Err(e) => return SendOutcome::Permanent(e.message),
         };
         match sender::build(&config).get(&channel) {
-            Some(sender) => sender.send(&self.test_message(channel)).await,
+            Some(sender) => {
+                let outcome = sender.send(&self.test_message(channel)).await;
+                self.record_send(channel, &outcome);
+                outcome
+            }
             None => SendOutcome::Permanent("not set up".into()),
         }
     }
@@ -154,7 +159,9 @@ impl App {
         let Some(sender) = self.sender(channel) else {
             return SendOutcome::Permanent("not set up".into());
         };
-        sender.send(&self.test_message(channel)).await
+        let outcome = sender.send(&self.test_message(channel)).await;
+        self.record_send(channel, &outcome);
+        outcome
     }
 
     fn test_message(&self, channel: Channel) -> Message {
@@ -181,12 +188,9 @@ fn apply(slot: &mut Option<String>, change: SecretChange) {
     }
 }
 
+/// Settings save one field at a time, so half a Pushover pair is fine:
+/// the channel stays off until both are set.
 fn check(c: &NotifyConfig) -> AppResult<()> {
-    if c.pushover_token.is_some() != c.pushover_user.is_some() {
-        return Err(AppError::invalid(
-            "Pushover needs both the app token and the user key.",
-        ));
-    }
     for url in [&c.ha_url].into_iter().flatten() {
         if !(url.starts_with("http://") || url.starts_with("https://")) {
             return Err(AppError::invalid(

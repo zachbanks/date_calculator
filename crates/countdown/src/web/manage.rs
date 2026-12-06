@@ -235,10 +235,11 @@ fn settings_page(form: &SettingsForm, error: Option<&str>, sections: &Markup) ->
         html! {
             div.list-head { h1 { "Settings" } }
             div.panel-grid {
-                section.panel {
+                section.panel #general {
                     h2 { "General" }
                     (error_line(error))
-                    form.stack method="post" action="/settings" {
+                    form.stack method="post" action="/settings" hx-post="/settings" hx-trigger="change"
+                        hx-target="#general" hx-select="#general" hx-swap="outerHTML" {
                         (text_field("Home Time Zone", "home_zone", &form.home_zone,
                             "America/New_York"))
                         (text_field("Alert Time for All-Day Entries", "alert_time",
@@ -246,7 +247,6 @@ fn settings_page(form: &SettingsForm, error: Option<&str>, sections: &Markup) ->
                         (text_field("Default Channels", "default_channels",
                             &form.default_channels, "ha"))
                         span.help { "ha, pushover, both (ha,pushover), or none." }
-                        button type="submit" { "Save" }
                     }
                 }
                 (sections)

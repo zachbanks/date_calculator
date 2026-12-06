@@ -253,7 +253,21 @@
       if (id && store.get(`sheet:${id}`) === "1") toggleSheet(id, true);
     });
   }
+  function restoreGuide() {
+    const guide = $("details.guide");
+    const saved = store.get("guide");
+    if (guide && saved) guide.open = saved === "1";
+  }
   function installForms() {
+    document.addEventListener(
+      "toggle",
+      (e) => {
+        if (e.target instanceof HTMLDetailsElement && e.target.matches("details.guide")) {
+          store.set("guide", e.target.open ? "1" : "0");
+        }
+      },
+      true
+    );
     document.addEventListener("click", (e) => {
       openPicker(e);
       const toggle = closest(e.target, "[data-toggle]")?.dataset["toggle"];
@@ -582,6 +596,7 @@
     startEntryTimer();
     startClock();
     restoreSheets();
+    restoreGuide();
     if (location.hash === "#edit") $("#edit input[name=title]")?.focus();
   }
   installCards();

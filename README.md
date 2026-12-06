@@ -316,10 +316,14 @@ COUNTDOWN_PUBLIC_URL=https://countdown.example.ts.net \
 | `COUNTDOWN_PUSHOVER_USER` / `_FILE` | Pushover user key. With the token, turns on `pushover`. |
 
 The Home Assistant and Pushover values can also be set in Settings →
-Notifications. Saved values override the environment and apply at once,
+Notifications. Settings save as soon as a field changes; there are no
+Save buttons. Saved values override the environment and apply at once,
 with no restart. Saved secrets are never shown again; a saved key shows
 as •••••••• in its field. Send Test sends a test message with the keys as
-typed, so you can check them before Save; it saves nothing.
+typed. Each channel has a status chip: green Working (the last message,
+a test or an alert, went through), yellow Not Tested (set up, nothing
+sent since its settings changed), red Failing (hover for the error) or
+red Not Set Up.
 
 Every token and key can be given directly or as a `_FILE` path, for
 example a Docker secret. Keep them out of the repo. The server never

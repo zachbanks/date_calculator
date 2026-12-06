@@ -59,7 +59,24 @@ export function restoreSheets(): void {
   });
 }
 
+/** Opens or closes the quick add guide the way the user last left it. */
+export function restoreGuide(): void {
+  const guide = $<HTMLDetailsElement>("details.guide");
+  const saved = store.get("guide");
+  if (guide && saved) guide.open = saved === "1";
+}
+
 export function installForms(): void {
+  // "toggle" doesn't bubble, so listen while it is captured.
+  document.addEventListener(
+    "toggle",
+    (e) => {
+      if (e.target instanceof HTMLDetailsElement && e.target.matches("details.guide")) {
+        store.set("guide", e.target.open ? "1" : "0");
+      }
+    },
+    true,
+  );
   document.addEventListener("click", (e) => {
     openPicker(e);
     const toggle = closest(e.target, "[data-toggle]")?.dataset["toggle"];

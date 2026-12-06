@@ -17,6 +17,10 @@ const TABS: [(&str, &str, &str); 5] = [
 /// Words kept lowercase inside a title.
 const SMALL_WORDS: [&str; 10] = ["a", "an", "and", "at", "for", "in", "of", "on", "the", "to"];
 
+/// htmx swaps in a 422 page too (a form shown again with its error);
+/// by default it drops every 4xx response.
+const HTMX_CONFIG: &str = r#"{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}"#;
+
 /// A full page. `tab` is the path of the active tab.
 pub fn page(title: &str, tab: &str, body: Markup) -> Markup {
     html! {
@@ -26,6 +30,7 @@ pub fn page(title: &str, tab: &str, body: Markup) -> Markup {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
                 meta name="theme-color" content="#0e1012";
+                meta name="htmx-config" content=(HTMX_CONFIG);
                 title { (title) " · Countdown" }
                 link rel="icon" type="image/svg+xml" href=(super::assets::url("favicon.svg"));
                 link rel="apple-touch-icon" href=(super::assets::url("apple-touch-icon.png"));
