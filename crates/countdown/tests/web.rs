@@ -162,9 +162,14 @@ async fn trash_restore_and_archive_from_the_pages() {
     let path = format!("/entries/{}", e["id"]);
 
     let res = h.form(&format!("{path}/trash"), &[]).await;
-    assert_eq!(res.location.as_deref(), Some("/"));
-    let html = h.html("/").await;
+    let undo = format!("/?undone={}", e["id"]);
+    assert_eq!(res.location.as_deref(), Some(undo.as_str()));
+    let html = h.html(&undo).await;
     assert!(!html.contains(&card("Dentist")), "{html}");
+    assert!(
+        html.contains(&format!("action=\"{path}/restore\"")),
+        "an undo button: {html}"
+    );
     assert!(h.html("/trash").await.contains(&card("Dentist")));
 
     let res = h.form(&format!("{path}/restore"), &[]).await;
@@ -175,6 +180,48 @@ async fn trash_restore_and_archive_from_the_pages() {
     assert_eq!(res.status, StatusCode::SEE_OTHER, "{}", res.body);
     assert!(!h.html("/").await.contains(&card("Dentist")));
     assert_eq!(h.get(&format!("/api/v1{path}")).await["state"], "archived");
+}
+
+#[tokio::test]
+async fn an_entry_can_be_pinned_to_the_default_template() {
+    let h = Harness::new();
+    let e = h.add("Gym 12/31/2026 #default").await;
+    let path = format!("/entries/{}", e["id"]);
+    let html = h.html(&path).await;
+    assert!(
+        html.contains("<option value=\"Default\" selected>"),
+        "the pinned template is selected: {html}"
+    );
+
+    // Saving the form as shown keeps the pin.
+    h.form(&path, &[("title", "Gym"), ("template", "Default")])
+        .await;
+    let renewal = h
+        .get("/api/v1/templates")
+        .await
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "Renewal")
+        .unwrap()["id"]
+        .clone();
+    h.form(&format!("/templates/{renewal}/default"), &[]).await;
+    assert_eq!(
+        h.get(&format!("/api/v1{path}")).await["template"],
+        "Default"
+    );
+}
+
+#[tokio::test]
+async fn the_card_list_refreshes_itself() {
+    let h = Harness::new();
+    h.add("Dentist 7/15/2026").await;
+    let html = h.html("/").await;
+    assert!(html.contains("hx-get=\"/cards\""), "{html}");
+
+    let fragment = h.html("/cards").await;
+    assert!(fragment.contains(&card("Dentist")), "{fragment}");
+    assert!(!fragment.contains("<nav"), "a fragment: {fragment}");
 }
 
 #[tokio::test]

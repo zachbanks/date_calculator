@@ -49,3 +49,4 @@ form.stack label { display: grid; gap: .25rem; font-size: .9rem; color: var(--mu
 table { border-collapse: collapse; width: 100%; }
 td, th { text-align: left; padding: .45rem .3rem; border-bottom: 1px solid var(--line); }
 pre.calc { background: var(--card); padding: 1rem; border-radius: var(--radius); white-space: pre-wrap; }
+.undo { background: var(--card); border-radius: var(--radius); padding: .5rem 1rem; margin-bottom: 1rem; }

@@ -310,8 +310,10 @@ because the private network is the access boundary. Only `/api/v1`
 needs the token.
 
 - **Countdowns:** a quick-add field with a live preview, then one card
-  per entry, soonest first. Done entries are listed below. Click a
-  card to see its alerts and to edit, archive or delete it.
+  per entry, soonest first. Done entries are listed below. The cards
+  reload every minute. Click a card to see its alerts and to edit,
+  archive or delete it. After a delete or archive, an Undo button
+  shows at the top of the list.
 - **Calculator:** dcalc in the browser. Enter a start, an end and an
   optional zone. It prints the same lines as dcalc.
 - **Templates:** edit, create, delete, or make a template the default.

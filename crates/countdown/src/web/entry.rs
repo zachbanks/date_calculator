@@ -1,8 +1,10 @@
 //! The entry page: details, alerts, the edit form and state actions.
 
-use super::layout::{error_line, offsets_help, page};
-use super::manage::channel_list;
-use super::{AppState, WebError, WebResult};
+use super::layout::{
+    blank_none, breakdown, channel_list, channels_field, choice, error_line, offsets_help, page,
+    parse_yes_no, status_chip, text_field, when, yes_no,
+};
+use super::{AppState, WebResult, rerender};
 use crate::app::{EntryInput, TemplateView};
 use crate::model::EntryState;
 use crate::view::EntryView;
@@ -20,6 +22,7 @@ pub struct EntryForm {
     note: Option<String>,
     /// One URL per line.
     urls: Option<String>,
+    /// A template name; blank follows the default template.
     template: Option<String>,
     color: Option<String>,
     offsets: Option<String>,
@@ -30,66 +33,60 @@ pub struct EntryForm {
     repeats: Option<String>,
 }
 
-/// `None` for a blank value (follow the template).
-fn blank_none(v: Option<String>) -> Option<Option<String>> {
-    v.map(|s| Some(s.trim().to_string()).filter(|s| !s.is_empty()))
-}
-
 impl EntryForm {
     /// The form filled from an entry: overrides only, so blanks keep
     /// following the template.
-    fn from_view(e: &EntryView) -> EntryForm {
-        let o = &e.overrides;
+    fn from_view(entry: &EntryView) -> EntryForm {
+        let overrides = &entry.overrides;
         EntryForm {
-            title: Some(e.title.clone()),
-            date: Some(e.date_text.clone()),
-            note: Some(e.note.clone()),
-            urls: Some(e.urls.join("\n")),
-            template: e.template.clone(),
-            color: e.color.clone().filter(|_| o.color),
-            offsets: o.offsets.then(|| e.offsets.join(",")),
-            channels: o.channels.then(|| channel_list(&e.channels)),
-            priority: o.priority.then(|| e.priority.to_string()),
-            repeats: o
+            title: Some(entry.title.clone()),
+            date: Some(entry.date_text.clone()),
+            note: Some(entry.note.clone()),
+            urls: Some(entry.urls.join("\n")),
+            template: entry.template.clone().filter(|_| overrides.template),
+            color: entry.color.clone().filter(|_| overrides.color),
+            offsets: overrides.offsets.then(|| entry.offsets.join(",")),
+            channels: overrides.channels.then(|| channel_list(&entry.channels)),
+            priority: overrides.priority.then(|| entry.priority.to_string()),
+            repeats: overrides
                 .repeats_yearly
-                .then(|| if e.repeats_yearly { "yes" } else { "no" }.to_string()),
+                .then(|| yes_no(entry.repeats_yearly).to_string()),
         }
     }
 
     /// The change to apply. The date is sent only when it changed, so
     /// other edits don't restart a yearly entry.
     fn into_input(self, current_date: &str) -> EntryInput {
-        let channels = self.channels.map(|c| match c.trim() {
-            "" => None,
-            "none" => Some(String::new()),
-            list => Some(list.to_string()),
-        });
+        let inherit = |v: Option<String>| v.map(|text| blank_none(&text));
         EntryInput {
             line: None,
             title: self.title,
             date: self.date.filter(|d| d.trim() != current_date),
             note: self.note,
             urls: self.urls.map(|u| u.lines().map(str::to_string).collect()),
-            template: blank_none(self.template),
-            color: blank_none(self.color),
-            offsets: blank_none(self.offsets),
-            channels,
-            priority: blank_none(self.priority),
-            repeats_yearly: self.repeats.map(|r| match r.as_str() {
-                "yes" => Some(true),
-                "no" => Some(false),
-                _ => None,
-            }),
+            template: inherit(self.template),
+            color: inherit(self.color),
+            offsets: inherit(self.offsets),
+            channels: self.channels.map(|text| channels_field(&text)),
+            priority: inherit(self.priority),
+            repeats_yearly: self.repeats.map(|text| parse_yes_no(&text)),
         }
     }
 }
 
+/// The entry page.
 pub async fn show(State(app): State<AppState>, Path(id): Path<i64>) -> WebResult {
-    let e = app.entry(id)?;
+    let entry = app.entry(id)?;
     let templates = app.templates()?;
-    Ok(entry_page(&e, &EntryForm::from_view(&e), &templates, None))
+    Ok(entry_page(
+        &entry,
+        &EntryForm::from_view(&entry),
+        &templates,
+        None,
+    ))
 }
 
+/// Saves the edit form; on error, the page again with the form as typed.
 pub async fn update(
     State(app): State<AppState>,
     Path(id): Path<i64>,
@@ -97,90 +94,88 @@ pub async fn update(
 ) -> Response {
     let result = app
         .entry(id)
-        .and_then(|e| app.update_entry(id, form.clone().into_input(&e.date_text)));
+        .and_then(|entry| app.update_entry(id, form.clone().into_input(&entry.date_text)));
     match result {
         Ok(_) => Redirect::to(&format!("/entries/{id}")).into_response(),
-        Err(err) => {
-            let WebError(status, message) = err.into();
-            let page = app.entry(id).and_then(|e| {
-                let templates = app.templates()?;
-                Ok(entry_page(&e, &form, &templates, Some(&message)))
-            });
-            match page {
-                Ok(page) => (status, page).into_response(),
-                Err(e) => WebError::from(e).into_response(),
-            }
-        }
+        Err(err) => rerender(err, |message| {
+            let entry = app.entry(id)?;
+            Ok(entry_page(&entry, &form, &app.templates()?, Some(message)))
+        }),
     }
 }
 
-/// Trash, archive or restore, then go where the entry now lives.
+/// What the buttons under an entry do.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EntryAction {
+    Trash,
+    Archive,
+    Restore,
+}
+
+/// Trash, archive or restore. Trash and archive go back to the list
+/// with an undo button; restore opens the entry.
 pub async fn set_state(
     State(app): State<AppState>,
-    Path((id, action)): Path<(i64, String)>,
-) -> Result<Redirect, WebError> {
-    match action.as_str() {
-        "trash" => app.trash_entry(id).map(|_| Redirect::to("/")),
-        "archive" => app.archive_entry(id).map(|_| Redirect::to("/")),
-        "restore" => app
+    Path((id, action)): Path<(i64, EntryAction)>,
+) -> Result<Redirect, super::WebError> {
+    let undo = format!("/?undone={id}");
+    match action {
+        EntryAction::Trash => app.trash_entry(id).map(|_| Redirect::to(&undo)),
+        EntryAction::Archive => app.archive_entry(id).map(|_| Redirect::to(&undo)),
+        EntryAction::Restore => app
             .restore_entry(id)
             .map(|_| Redirect::to(&format!("/entries/{id}"))),
-        _ => Err(crate::app::AppError::not_found("page")),
     }
-    .map_err(WebError::from)
+    .map_err(Into::into)
 }
 
 fn entry_page(
-    e: &EntryView,
+    entry: &EntryView,
     form: &EntryForm,
     templates: &[TemplateView],
     error: Option<&str>,
 ) -> Markup {
     page(
-        &e.title,
+        &entry.title,
         "/",
         html! {
-            (summary(e))
-            (alerts(e))
+            (summary(entry))
+            (alerts(entry))
             h2 { "Edit" }
             (error_line(error))
-            (edit_form(e, form, templates))
-            (actions(e))
+            (edit_form(entry, form, templates))
+            (actions(entry))
         },
     )
 }
 
-fn summary(e: &EntryView) -> Markup {
+fn summary(entry: &EntryView) -> Markup {
     html! {
-        h1 { (e.title) }
-        p {
-            span.num { (e.countdown.text()) } " · " (e.target.when)
-            @if let Some(original) = &e.target.when_original { " (" (original) ")" }
-        }
-        @if !e.countdown.breakdown.is_empty() && e.countdown.breakdown != e.countdown.text() {
-            p.help { (e.countdown.breakdown) }
-        }
-        @if !e.note.is_empty() { p { (linkify(&e.note)) } }
-        @if !e.urls.is_empty() {
-            ul { @for u in &e.urls { li { a href=(u) rel="noreferrer" { (u) } } } }
+        h1 { (entry.title) }
+        p { span.num { (entry.countdown.text()) } " · " (when(&entry.target)) }
+        (breakdown(&entry.countdown))
+        @if !entry.note.is_empty() { p { (linkify(&entry.note)) } }
+        @if !entry.urls.is_empty() {
+            ul { @for url in &entry.urls { li { a href=(url) rel="noreferrer" { (url) } } } }
         }
     }
 }
 
-fn alerts(e: &EntryView) -> Markup {
+fn alerts(entry: &EntryView) -> Markup {
     html! {
         h2 { "Alerts" }
-        @if e.alerts.is_empty() { p.help { "No alerts." } }
+        @if entry.alerts.is_empty() { p.help { "No alerts." } }
         table {
-            @for a in &e.alerts {
+            @for alert in &entry.alerts {
                 tr {
-                    td { span class={ "chip " (a.status.as_str()) } { (a.offset) } }
-                    td { (a.label) }
-                    td { (a.fire_at_home) }
-                    td { (a.channel.display_name()) }
+                    td { (status_chip(alert)) }
+                    td { (alert.label) }
+                    td { (alert.fire_at_home) }
+                    td { (alert.channel.display_name()) }
                     td {
-                        (a.status.as_str())
-                        @if let Some(err) = &a.last_error { span.error { " · " (err) } }
+                        (alert.status.as_str())
+                        @if let Some(err) = &alert.last_error { span.error { " · " (err) } }
                     }
                 }
             }
@@ -188,59 +183,66 @@ fn alerts(e: &EntryView) -> Markup {
     }
 }
 
-fn edit_form(e: &EntryView, f: &EntryForm, templates: &[TemplateView]) -> Markup {
-    let val = |v: &Option<String>| v.clone().unwrap_or_default();
+fn edit_form(entry: &EntryView, form: &EntryForm, templates: &[TemplateView]) -> Markup {
+    let value = |v: &Option<String>| v.clone().unwrap_or_default();
+    let inherited_offsets = format!("from template: {}", entry.offsets.join(","));
+    let inherited_channels = format!("from template: {}", channel_list(&entry.channels));
     html! {
-        form.stack method="post" action={ "/entries/" (e.id) } {
-            label { "Title" input type="text" name="title" value=(val(&f.title)); }
-            label { "Date (dcalc syntax)" input type="text" name="date" value=(val(&f.date)); }
-            label { "Note" textarea name="note" rows="3" { (val(&f.note)) } }
-            label { "URLs (one per line)" textarea name="urls" rows="2" { (val(&f.urls)) } }
-            label { "Template"
-                select name="template" {
-                    option value="" { "Default template" }
-                    @for t in templates.iter().filter(|t| !t.is_default) {
-                        option value=(t.name) selected[f.template.as_deref() == Some(&t.name)] { (t.name) }
-                    }
-                }
-            }
-            label { "Alert offsets" input type="text" name="offsets" value=(val(&f.offsets))
-                placeholder={ "from template: " (e.offsets.join(",")) }; (offsets_help()) }
-            label { "Channels" input type="text" name="channels" value=(val(&f.channels))
-                placeholder={ "from template: " (channel_list(&e.channels)) };
-                span.help { "ha, pushover, or none. Blank follows the template." } }
-            label { "Color" input type="text" name="color" value=(val(&f.color)) placeholder="#3b6fe0"; }
-            (choice("priority", "Priority", &val(&f.priority), &[("", "From template"), ("normal", "Normal"), ("high", "High")]))
-            (choice("repeats", "Repeat yearly", &val(&f.repeats), &[("", "From template"), ("yes", "Yes"), ("no", "No")]))
+        form.stack method="post" action={ "/entries/" (entry.id) } {
+            (text_field("Title", "title", &value(&form.title), ""))
+            (text_field("Date (dcalc syntax)", "date", &value(&form.date), ""))
+            label { "Note" textarea name="note" rows="3" { (value(&form.note)) } }
+            label { "URLs (one per line)" textarea name="urls" rows="2" { (value(&form.urls)) } }
+            (template_choice(form.template.as_deref(), templates))
+            (text_field("Alert offsets", "offsets", &value(&form.offsets), &inherited_offsets))
+            (offsets_help())
+            (text_field("Channels", "channels", &value(&form.channels), &inherited_channels))
+            span.help { "ha, pushover, or none. Blank follows the template." }
+            (text_field("Color", "color", &value(&form.color), "#3b6fe0"))
+            (choice("priority", "Priority", &value(&form.priority),
+                &[("", "From template"), ("normal", "Normal"), ("high", "High")]))
+            (choice("repeats", "Repeat yearly", &value(&form.repeats),
+                &[("", "From template"), ("yes", "Yes"), ("no", "No")]))
             button type="submit" { "Save" }
         }
     }
 }
 
-/// A select with fixed options.
-pub fn choice(name: &str, label: &str, current: &str, options: &[(&str, &str)]) -> Markup {
+/// Every template, plus a blank choice that follows whichever template
+/// is the default at the time.
+fn template_choice(current: Option<&str>, templates: &[TemplateView]) -> Markup {
     html! {
-        label { (label)
-            select name=(name) {
-                @for (value, text) in options {
-                    option value=(value) selected[*value == current] { (text) }
+        label { "Template"
+            select name="template" {
+                option value="" selected[current.is_none()] { "Follow the default" }
+                @for template in templates {
+                    option value=(template.name) selected[current == Some(template.name.as_str())] {
+                        (template.name)
+                    }
                 }
             }
         }
     }
 }
 
-fn actions(e: &EntryView) -> Markup {
-    let base = format!("/entries/{}", e.id);
+fn actions(entry: &EntryView) -> Markup {
+    let base = format!("/entries/{}", entry.id);
+    let restorable = matches!(entry.state, EntryState::Trashed | EntryState::Archived);
     html! {
         div.row style="margin-top: 1.5rem" {
-            @if matches!(e.state, EntryState::Trashed | EntryState::Archived) {
-                form method="post" action={ (base) "/restore" } { button type="submit" { "Restore" } }
+            @if restorable {
+                form method="post" action={ (base) "/restore" } {
+                    button type="submit" { "Restore" }
+                }
             } @else {
-                form method="post" action={ (base) "/archive" } { button.plain type="submit" { "Archive" } }
+                form method="post" action={ (base) "/archive" } {
+                    button.plain type="submit" { "Archive" }
+                }
             }
-            @if e.state != EntryState::Trashed {
-                form method="post" action={ (base) "/trash" } { button.danger type="submit" { "Delete" } }
+            @if entry.state != EntryState::Trashed {
+                form method="post" action={ (base) "/trash" } {
+                    button.danger type="submit" { "Delete" }
+                }
             }
         }
     }
@@ -265,7 +267,7 @@ fn linkify(note: &str) -> Markup {
     html! {
         @for (text, link) in parts {
             (text)
-            @if let Some(l) = link { a href=(l) rel="noreferrer" { (l) } }
+            @if let Some(href) = link { a href=(href) rel="noreferrer" { (href) } }
         }
         (rest)
     }

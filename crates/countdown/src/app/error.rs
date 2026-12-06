@@ -27,18 +27,6 @@ impl AppError {
     pub fn invalid(message: impl Into<String>) -> AppError {
         AppError::new("invalid_input", message)
     }
-
-    /// The HTTP status for this error, the same for the API and pages.
-    pub fn status(&self) -> axum::http::StatusCode {
-        use axum::http::StatusCode;
-        match self.code {
-            "not_found" => StatusCode::NOT_FOUND,
-            "unauthorized" => StatusCode::UNAUTHORIZED,
-            "conflict" => StatusCode::CONFLICT,
-            "internal" => StatusCode::INTERNAL_SERVER_ERROR,
-            _ => StatusCode::UNPROCESSABLE_ENTITY,
-        }
-    }
 }
 
 impl std::fmt::Display for AppError {

@@ -1,51 +1,34 @@
-//! Countdown cards and the lists made of them.
+//! Countdown cards, the quick-add form and its preview.
 
-use super::layout::{error_line, page};
+use super::layout::{breakdown, error_line, status_chip, when};
 use crate::app::QuickAddPreview;
 use crate::view::EntryView;
 use maud::{Markup, html};
 
 /// One card: big number, breakdown, title, date, alert chips, color.
-pub fn card(e: &EntryView) -> Markup {
-    let tint = e.color.as_ref().map(|c| format!("--tint: {c}"));
+pub fn card(entry: &EntryView) -> Markup {
+    let tint = entry.color.as_ref().map(|c| format!("--tint: {c}"));
+    let countdown = &entry.countdown;
     html! {
-        a.card.past[e.countdown.past] href={ "/entries/" (e.id) } style=[tint] {
+        a.card.past[countdown.past] href={ "/entries/" (entry.id) } style=[tint] {
             div {
-                span.num { (e.countdown.value) }
-                @if !e.countdown.unit.is_empty() { span.unit { (e.countdown.unit) } }
+                span.num { (countdown.value) }
+                @if !countdown.unit.is_empty() { span.unit { (countdown.unit) } }
             }
-            @if e.countdown.breakdown != e.countdown.text() {
-                div.breakdown { (e.countdown.breakdown) }
-            }
-            div.title { (e.title) }
-            div.when {
-                (e.target.when)
-                @if let Some(original) = &e.target.when_original { " (" (original) ")" }
-            }
-            (chips(e))
-        }
-    }
-}
-
-/// The alert chips; sent ones are greyed out.
-fn chips(e: &EntryView) -> Markup {
-    html! {
-        @if !e.alerts.is_empty() {
-            div.chips {
-                @for a in &e.alerts {
-                    span class={ "chip " (a.status.as_str()) }
-                        title={ (a.label) " · " (a.channel.display_name()) " · " (a.fire_at_home) } {
-                        (a.offset)
-                    }
-                }
+            (breakdown(countdown))
+            div.title { (entry.title) }
+            div.when { (when(&entry.target)) }
+            @if !entry.alerts.is_empty() {
+                div.chips { @for alert in &entry.alerts { (status_chip(alert)) } }
             }
         }
     }
 }
 
+/// A grid of cards.
 pub fn cards(entries: &[EntryView]) -> Markup {
     html! {
-        div.cards { @for e in entries { (card(e)) } }
+        div.cards { @for entry in entries { (card(entry)) } }
     }
 }
 
@@ -66,50 +49,9 @@ pub fn quick_add(line: &str, error: Option<&str>) -> Markup {
 /// The live preview of a quick-add line.
 pub fn preview(p: &QuickAddPreview) -> Markup {
     html! {
-        strong { (p.title) } " — " (p.target.when)
-        @if let Some(original) = &p.target.when_original { " (" (original) ")" }
+        strong { (p.title) } " — " (when(&p.target))
         " · " (p.countdown.text())
-        @if let Some(t) = &p.template { " · #" (t.to_lowercase()) }
+        @if let Some(template) = &p.template { " · #" (template.to_lowercase()) }
         @if !p.offsets.is_empty() { " · alerts " (p.offsets.join(", ")) }
     }
-}
-
-/// Trash (kept 30 days) and the archive.
-pub fn trash(trashed: &[EntryView], archived: &[EntryView]) -> Markup {
-    page(
-        "Trash",
-        "/trash",
-        html! {
-            h1 { "Trash" }
-            p.help { "Deleted entries are kept for 30 days. Open one to restore it." }
-            @if trashed.is_empty() { p.help { "Trash is empty." } }
-            (cards(trashed))
-            @if !archived.is_empty() {
-                h2 { "Archived" }
-                (cards(archived))
-            }
-        },
-    )
-}
-
-/// Countdowns: quick add, active cards soonest first, then Done.
-pub fn countdowns(
-    active: &[EntryView],
-    done: &[EntryView],
-    line: &str,
-    error: Option<&str>,
-) -> Markup {
-    page(
-        "Countdowns",
-        "/",
-        html! {
-            (quick_add(line, error))
-            @if active.is_empty() { p.help { "Nothing counting down yet. Add a date above." } }
-            (cards(active))
-            @if !done.is_empty() {
-                h2 { "Done" }
-                (cards(done))
-            }
-        },
-    )
 }
