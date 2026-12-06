@@ -38,9 +38,7 @@ services:
       COUNTDOWN_DB: /data/countdown.db
       COUNTDOWN_PUBLIC_URL: https://countdown.anteater-loggerhead.ts.net
       COUNTDOWN_API_TOKEN: ${COUNTDOWN_API_TOKEN:?set COUNTDOWN_API_TOKEN in .env}
-      COUNTDOWN_HA_TOKEN: ${COUNTDOWN_HA_TOKEN:-}
-      COUNTDOWN_HA_URL: ${COUNTDOWN_HA_URL:-http://homeassistant.internal}
-      COUNTDOWN_HA_SERVICE: ${COUNTDOWN_HA_SERVICE:-notify.mobile_app_zach_iphone}
+      COUNTDOWN_HA_WEBHOOK_URL: ${COUNTDOWN_HA_WEBHOOK_URL:-}
       COUNTDOWN_PUSHOVER_TOKEN: ${COUNTDOWN_PUSHOVER_TOKEN:-}
       COUNTDOWN_PUSHOVER_USER: ${COUNTDOWN_PUSHOVER_USER:-}
     volumes:

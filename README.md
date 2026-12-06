@@ -309,28 +309,31 @@ COUNTDOWN_PUBLIC_URL=https://countdown.example.ts.net \
 | `COUNTDOWN_DB` | SQLite file. Default `countdown.db`. |
 | `COUNTDOWN_ADDR` | Listen address. Default `127.0.0.1:8787`. |
 | `COUNTDOWN_PUBLIC_URL` | Base URL for links in alerts. |
-| `COUNTDOWN_HA_TOKEN` / `_FILE` | Home Assistant long-lived token. Turns on the `ha` channel. |
-| `COUNTDOWN_HA_URL` | Home Assistant address. Default `http://homeassistant.internal`. |
-| `COUNTDOWN_HA_SERVICE` | Notify service. Default `notify.mobile_app_zach_iphone`. |
+| `COUNTDOWN_HA_WEBHOOK_URL` / `_FILE` | Home Assistant webhook URL. Turns on the `ha` channel. |
 | `COUNTDOWN_PUSHOVER_TOKEN` / `_FILE` | Pushover application token. |
 | `COUNTDOWN_PUSHOVER_USER` / `_FILE` | Pushover user key. With the token, turns on `pushover`. |
 
-The Home Assistant and Pushover values can also be set in Settings →
-Notifications. Saved values override the environment and apply at once,
+The Home Assistant webhook and the Pushover keys can also be set in Settings →
+Notifications. Settings save as soon as a field changes; there are no
+Save buttons. Saved values override the environment and apply at once,
 with no restart. Saved secrets are never shown again; a saved key shows
 as •••••••• in its field. Send Test sends a test message with the keys as
-typed, so you can check them before Save; it saves nothing.
+typed. Each channel has a status chip: green Working (the last message,
+a test or an alert, went through), yellow Untested (set up, nothing
+sent since its settings changed), red Failing (hover for the error) or
+red Off (no keys).
 
 Every token and key can be given directly or as a `_FILE` path, for
 example a Docker secret. Keep them out of the repo. The server never
 logs them. Alert errors keep only the service's own reason (Pushover's
-`errors`, HA's `message`) and mask the sender's secrets. The log shows
+`errors`, HA's `message`) and mask the sender's secrets, including the
+webhook ID. The log shows
 which channels are on at startup. A due alert on a channel that is off
 is marked failed, with the reason.
 
-The HA token travels as a bearer header. With the default `http://`
-address it is not encrypted, so keep HA and the server on the same
-trusted network, or use an `https://` address.
+The webhook ID is the secret: anyone who has it can post to the hook.
+Over `http://` it is not encrypted, so keep HA and the server on the
+same trusted network, or use an `https://` address.
 
 `countdown backup -` writes an online copy of `COUNTDOWN_DB` to stdout
 and exits. It is safe while the server runs.
@@ -341,14 +344,58 @@ sidecar) and the nightly backup are in
 
 Alerts:
 
-- **Home Assistant:** a tap opens the entry. The entry's first URL is
-  a second "Open link" action. High priority is time-sensitive on iOS
-  and high priority on Android.
+- **Home Assistant:** the alert is posted to the webhook. Home
+  Assistant owns the rest: an automation picks who is notified and how.
+  See [Home Assistant](#home-assistant) below.
 - **Pushover:** the message URL opens the entry. The entry's first URL
   is in the text. Priority is normal (0) or high (1); emergency is not
   used.
 - Network errors, rate limits and 5xx responses are retried for up to
   an hour. Other errors (such as a bad token) fail at once.
+
+### Home Assistant
+
+countdown does not choose a phone or a notify service. It posts each
+alert to a webhook, and an automation in Home Assistant does the rest.
+
+1. In Home Assistant, create an automation with a **Webhook** trigger.
+   Copy its webhook ID; use a long random one, it is the secret.
+2. In countdown, Settings → Notifications → Webhook URL:
+   `http://<home-assistant>:8123/api/webhook/<id>`. Press Send Test.
+3. Add actions. The alert is in `trigger.json`:
+
+| Field | Meaning |
+|---|---|
+| `title` | e.g. "Dentist recall: 7 days". |
+| `message` | The date. |
+| `url` | Opens the entry in countdown. |
+| `link` | The entry's first URL, or null. |
+| `high_priority` | true for high-priority entries. |
+
+An example automation that notifies one phone:
+
+```yaml
+alias: Countdown alerts
+triggers:
+  - trigger: webhook
+    webhook_id: countdown-<long-random-id>
+    allowed_methods: [POST]
+    local_only: true
+actions:
+  - action: notify.mobile_app_<your_phone>
+    data:
+      title: "{{ trigger.json.title }}"
+      message: "{{ trigger.json.message }}"
+      data:
+        url: "{{ trigger.json.url }}"
+        clickAction: "{{ trigger.json.url }}"
+        push:
+          interruption-level: "{{ 'time-sensitive' if trigger.json.high_priority else 'active' }}"
+```
+
+Home Assistant answers 200 to every webhook, even one with no
+automation. So a green Working chip means HA got the alert, not that
+an automation ran. Check the automation's trace in HA once.
 
 ### Web UI
 

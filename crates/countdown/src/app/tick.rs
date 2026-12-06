@@ -51,7 +51,11 @@ impl App {
                 let message =
                     schedule::message(&entry, &eff, &alert, &settings, &self.config.public_url);
                 let outcome = match self.sender(alert.channel) {
-                    Some(sender) => sender.send(&message).await,
+                    Some(sender) => {
+                        let outcome = sender.send(&message).await;
+                        self.record_send(alert.channel, &outcome);
+                        outcome
+                    }
                     None => SendOutcome::Permanent(format!(
                         "{} is not configured on the server",
                         alert.channel.display_name()

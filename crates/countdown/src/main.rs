@@ -13,12 +13,8 @@
 //! The sender details below are defaults: the Settings page overrides
 //! each one.
 //!
-//! - `COUNTDOWN_HA_TOKEN`: a Home Assistant long-lived token. Enables
-//!   the `ha` channel.
-//! - `COUNTDOWN_HA_URL`: Home Assistant (default
-//!   `http://homeassistant.internal`).
-//! - `COUNTDOWN_HA_SERVICE`: the notify service (default
-//!   `notify.mobile_app_zach_iphone`).
+//! - `COUNTDOWN_HA_WEBHOOK_URL`: a Home Assistant webhook URL. Enables
+//!   the `ha` channel; an HA automation decides who is notified.
 //! - `COUNTDOWN_PUSHOVER_TOKEN` and `COUNTDOWN_PUSHOVER_USER`: the
 //!   Pushover app token and user key. Both enable the `pushover`
 //!   channel.
@@ -60,9 +56,7 @@ fn secret(name: &str) -> Result<Option<String>, String> {
 /// Settings page.
 fn env_notify() -> Result<NotifyConfig, String> {
     Ok(NotifyConfig {
-        ha_url: env("COUNTDOWN_HA_URL"),
-        ha_service: env("COUNTDOWN_HA_SERVICE"),
-        ha_token: secret("COUNTDOWN_HA_TOKEN")?,
+        ha_webhook: secret("COUNTDOWN_HA_WEBHOOK_URL")?,
         pushover_token: secret("COUNTDOWN_PUSHOVER_TOKEN")?,
         pushover_user: secret("COUNTDOWN_PUSHOVER_USER")?,
     })

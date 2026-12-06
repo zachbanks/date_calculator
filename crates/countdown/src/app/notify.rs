@@ -1,7 +1,7 @@
 //! Notification settings: saved sender details over the server
 //! environment, applied to the live senders as soon as they change.
 
-use super::{App, AppError, AppResult};
+use super::{App, AppError, AppResult, ChannelStatus};
 use crate::model::Channel;
 use crate::sender::{self, Message, NotifyConfig, SendOutcome, Sender};
 use std::sync::Arc;
@@ -15,13 +15,10 @@ pub enum SecretChange {
     Clear,
 }
 
-/// Changes from the Settings page. Plain fields replace the saved value
-/// (blank removes it, so the server default applies; `None` keeps it).
+/// Changes from the Settings page. Every field is a secret.
 #[derive(Clone, Debug, Default)]
 pub struct NotifyInput {
-    pub ha_url: Option<String>,
-    pub ha_service: Option<String>,
-    pub ha_token: SecretChange,
+    pub ha_webhook: SecretChange,
     pub pushover_token: SecretChange,
     pub pushover_user: SecretChange,
 }
@@ -34,19 +31,15 @@ pub enum Source {
     Unset,
 }
 
-/// What the Settings page may show: plain values, and for each secret
-/// only where it comes from.
+/// What the Settings page may show: for each secret only where it
+/// comes from.
 #[derive(Clone, Debug)]
 pub struct NotifyView {
-    pub ha_url: String,
-    pub ha_service: String,
-    pub ha_url_default: String,
-    pub ha_service_default: String,
-    pub ha_token: Source,
+    pub ha_webhook: Source,
     pub pushover_token: Source,
     pub pushover_user: Source,
-    pub ha_ready: bool,
-    pub pushover_ready: bool,
+    pub ha_status: ChannelStatus,
+    pub pushover_status: ChannelStatus,
 }
 
 impl App {
@@ -92,28 +85,22 @@ impl App {
         };
         let live = saved.over(&env);
         Ok(NotifyView {
-            ha_url: saved.ha_url.clone().unwrap_or_default(),
-            ha_service: saved.ha_service.clone().unwrap_or_default(),
-            ha_url_default: env.ha_url.clone().unwrap_or(sender::DEFAULT_HA_URL.into()),
-            ha_service_default: env
-                .ha_service
-                .clone()
-                .unwrap_or(sender::DEFAULT_HA_SERVICE.into()),
-            ha_token: source(&saved.ha_token, &env.ha_token),
+            ha_webhook: source(&saved.ha_webhook, &env.ha_webhook),
             pushover_token: source(&saved.pushover_token, &env.pushover_token),
             pushover_user: source(&saved.pushover_user, &env.pushover_user),
-            ha_ready: live.is_ready(Channel::Ha),
-            pushover_ready: live.is_ready(Channel::Pushover),
+            ha_status: self.channel_status(Channel::Ha, &live)?,
+            pushover_status: self.channel_status(Channel::Pushover, &live)?,
         })
     }
 
     /// Saves the notification settings and applies them right away.
     pub fn update_notify(&self, input: NotifyInput) -> AppResult<NotifyView> {
-        {
-            let c = self.saved_with(input)?;
-            check(&c.over(&self.env_notify.clone().unwrap_or_default()))?;
-            self.db().save_notify_config(&c)?;
-        }
+        let env = self.env_notify.clone().unwrap_or_default();
+        let before = self.db().notify_config()?.over(&env);
+        let after = self.saved_with(input)?;
+        check(&after.over(&env))?;
+        self.db().save_notify_config(&after)?;
+        self.reset_changed(&before, &after.over(&env))?;
         self.rebuild_senders()?;
         self.notify_view()
     }
@@ -121,13 +108,7 @@ impl App {
     /// The saved settings with `input` applied, not saved.
     fn saved_with(&self, input: NotifyInput) -> AppResult<NotifyConfig> {
         let mut c = self.db().notify_config()?;
-        if let Some(url) = input.ha_url {
-            c.ha_url = non_blank(&url);
-        }
-        if let Some(service) = input.ha_service {
-            c.ha_service = non_blank(&service);
-        }
-        apply(&mut c.ha_token, input.ha_token);
+        apply(&mut c.ha_webhook, input.ha_webhook);
         apply(&mut c.pushover_token, input.pushover_token);
         apply(&mut c.pushover_user, input.pushover_user);
         Ok(c)
@@ -144,7 +125,11 @@ impl App {
             Err(e) => return SendOutcome::Permanent(e.message),
         };
         match sender::build(&config).get(&channel) {
-            Some(sender) => sender.send(&self.test_message(channel)).await,
+            Some(sender) => {
+                let outcome = sender.send(&self.test_message(channel)).await;
+                self.record_send(channel, &outcome);
+                outcome
+            }
             None => SendOutcome::Permanent("not set up".into()),
         }
     }
@@ -154,7 +139,9 @@ impl App {
         let Some(sender) = self.sender(channel) else {
             return SendOutcome::Permanent("not set up".into());
         };
-        sender.send(&self.test_message(channel)).await
+        let outcome = sender.send(&self.test_message(channel)).await;
+        self.record_send(channel, &outcome);
+        outcome
     }
 
     fn test_message(&self, channel: Channel) -> Message {
@@ -181,16 +168,13 @@ fn apply(slot: &mut Option<String>, change: SecretChange) {
     }
 }
 
+/// Settings save one field at a time, so half a Pushover pair is fine:
+/// the channel stays off until both are set.
 fn check(c: &NotifyConfig) -> AppResult<()> {
-    if c.pushover_token.is_some() != c.pushover_user.is_some() {
-        return Err(AppError::invalid(
-            "Pushover needs both the app token and the user key.",
-        ));
-    }
-    for url in [&c.ha_url].into_iter().flatten() {
+    for url in [&c.ha_webhook].into_iter().flatten() {
         if !(url.starts_with("http://") || url.starts_with("https://")) {
             return Err(AppError::invalid(
-                "The Home Assistant URL must start with http:// or https://.",
+                "The webhook URL must start with http:// or https://.",
             ));
         }
     }

@@ -11,7 +11,9 @@ use countdown::sender::{
 use serde_json::json;
 use std::sync::Arc;
 
-const HA_TOKEN: &str = "ha-secret-token";
+/// The webhook ID is the secret: anyone with it can post to the hook.
+const HOOK_ID: &str = "countdown-7f3a";
+const HOOK: &str = "/api/webhook/countdown-7f3a";
 const PUSHOVER_TOKEN: &str = "pushover-app-token";
 const PUSHOVER_USER: &str = "pushover-user-key";
 
@@ -27,9 +29,7 @@ fn message(high_priority: bool, extra_url: Option<&str>) -> Message {
 
 fn ha(base_url: String) -> HaSender {
     HaSender::new(HaConfig {
-        base_url,
-        token: HA_TOKEN.into(),
-        service: "mobile_app_zach_iphone".into(),
+        webhook_url: format!("{base_url}{HOOK}"),
     })
 }
 
@@ -42,16 +42,12 @@ fn pushover(base_url: String) -> PushoverSender {
 }
 
 #[tokio::test]
-async fn ha_normal_priority_without_a_link_sends_only_the_tap_action() {
+async fn ha_without_a_link_sends_a_null_link() {
     let stub = Stub::start().await;
     ha(stub.url()).send(&message(false, None)).await;
-    assert_eq!(
-        stub.only().json()["data"],
-        json!({
-            "url": "https://countdown.test/entries/1",
-            "clickAction": "https://countdown.test/entries/1"
-        })
-    );
+    let body = stub.only().json();
+    assert_eq!(body["link"], serde_json::Value::Null);
+    assert_eq!(body["high_priority"], false);
 }
 
 #[tokio::test]
@@ -72,14 +68,14 @@ async fn ha_server_errors_are_retried_and_auth_errors_are_not() {
         panic!("{second:?}")
     };
     assert!(error.contains("401"), "{error}");
-    assert!(!error.contains(HA_TOKEN), "{error}");
+    assert!(!error.contains(HOOK_ID), "{error}");
 }
 
 #[tokio::test]
 async fn an_echoed_secret_never_reaches_the_error_text() {
     // A proxy or misrouted URL may reflect the request back.
     let stub = Stub::start().await;
-    stub.reply(502, &format!("upstream said: Bearer {HA_TOKEN}"));
+    stub.reply(502, &format!("upstream said: no webhook {HOOK_ID}"));
     stub.reply(
         400,
         &format!(r#"{{"errors":["bad token {PUSHOVER_TOKEN} for {PUSHOVER_USER}"],"status":0}}"#),
@@ -89,10 +85,7 @@ async fn an_echoed_secret_never_reaches_the_error_text() {
     let SendOutcome::Retryable(error) = first else {
         panic!("{first:?}")
     };
-    assert!(
-        error.contains("502") && !error.contains(HA_TOKEN),
-        "{error}"
-    );
+    assert!(error.contains("502") && !error.contains(HOOK_ID), "{error}");
 
     let second = pushover(stub.url()).send(&message(false, None)).await;
     let SendOutcome::Permanent(error) = second else {
@@ -122,7 +115,7 @@ async fn an_unreachable_server_is_retried() {
     let SendOutcome::Retryable(error) = outcome else {
         panic!("{outcome:?}")
     };
-    assert!(!error.contains(HA_TOKEN), "{error}");
+    assert!(!error.contains(HOOK_ID), "{error}");
 }
 
 #[tokio::test]
@@ -187,7 +180,8 @@ async fn pushover_rejections_are_permanent_and_rate_limits_retry() {
 }
 
 #[tokio::test]
-async fn ha_calls_the_notify_service_with_both_actions() {
+async fn ha_posts_the_alert_to_the_webhook() {
+    // Home Assistant decides who gets it: the app only hands it over.
     let stub = Stub::start().await;
     let outcome = ha(stub.url())
         .send(&message(true, Some("https://dentist.example/book")))
@@ -196,24 +190,20 @@ async fn ha_calls_the_notify_service_with_both_actions() {
 
     let req = stub.only();
     assert_eq!(req.method, "POST");
-    assert_eq!(req.path, "/api/services/notify/mobile_app_zach_iphone");
-    let auth = format!("Bearer {HA_TOKEN}");
-    assert_eq!(req.header("authorization"), Some(auth.as_str()));
+    assert_eq!(req.path, HOOK);
+    assert_eq!(
+        req.header("authorization"),
+        None,
+        "a webhook needs no token"
+    );
     assert_eq!(
         req.json(),
         json!({
             "title": "Dentist recall: 7 days",
             "message": "Wednesday, July 15, 2026",
-            "data": {
-                "url": "https://countdown.test/entries/1",
-                "clickAction": "https://countdown.test/entries/1",
-                "actions": [
-                    { "action": "URI", "title": "Open link", "uri": "https://dentist.example/book" }
-                ],
-                "push": { "interruption-level": "time-sensitive" },
-                "priority": "high",
-                "ttl": 0
-            }
+            "url": "https://countdown.test/entries/1",
+            "link": "https://dentist.example/book",
+            "high_priority": true
         })
     );
 }
@@ -230,10 +220,10 @@ async fn a_due_alert_reaches_home_assistant_end_to_end() {
     h.tick_at(utc(2026, 7, 9, 13, 0)).await;
 
     let req = stub.only();
-    assert_eq!(req.path, "/api/services/notify/mobile_app_zach_iphone");
+    assert_eq!(req.path, HOOK);
     assert_eq!(req.json()["title"], "Call mom: 1 day");
     let open = format!("{PUBLIC_URL}/entries/{}", entry["id"]);
-    assert_eq!(req.json()["data"]["url"], open);
+    assert_eq!(req.json()["url"], open);
     let path = format!("/api/v1/entries/{}", entry["id"]);
     assert_eq!(
         alert_statuses(&h.get(&path).await),
