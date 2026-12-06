@@ -9,6 +9,7 @@ import { installForms, restoreGuide, restoreSheets } from "./forms.ts";
 import { shownText } from "./format.ts";
 import { installKeys } from "./keys.ts";
 import { installPalette, togglePalette } from "./palette.ts";
+import { entryOfEdit } from "./paths.ts";
 import { startClock, startEntryTimer } from "./timers.ts";
 
 const COPIED_MS = 1500;
@@ -51,7 +52,7 @@ function boot(): void {
   startClock();
   restoreSheets();
   restoreGuide();
-  if (location.hash === "#edit") $<HTMLInputElement>("#edit input[name=title]")?.focus();
+  if (entryOfEdit(location.pathname)) $<HTMLInputElement>("#edit input[name=title]")?.focus();
 }
 
 installCards();

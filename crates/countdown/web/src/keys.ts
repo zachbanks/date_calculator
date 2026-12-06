@@ -3,6 +3,7 @@ import { cards, moveSelected, select, selected, step } from "./cards.ts";
 import { $, go, isTyping, post } from "./dom.ts";
 import { toggleFirstSheet } from "./forms.ts";
 import { focusQuickAdd, openShortcuts, paletteKey, togglePalette } from "./palette.ts";
+import { editPath, entryOfEdit } from "./paths.ts";
 
 /** G then one of these keys opens a tab. */
 const TABS: Record<string, string> = { c: "/", k: "/calculator", t: "/templates", r: "/trash", s: "/settings" };
@@ -19,10 +20,19 @@ async function act(action: string): Promise<void> {
   go(res.url || "/");
 }
 
-function editKey(): void {
-  const card = selected();
-  if (card) return go(`${card.getAttribute("href") ?? ""}#edit`);
-  $<HTMLInputElement>("#edit input[name=title]")?.focus();
+/** E opens the selected card's or the open entry's edit page. */
+function editKey(): boolean | void {
+  const href = selected()?.getAttribute("href");
+  if (href) return go(editPath(href));
+  if ($(".timer")) return go(editPath(location.pathname));
+  return false;
+}
+
+/** Esc leaves an edit page without saving, else clears the selection. */
+function escapeKey(): void {
+  const entry = entryOfEdit(location.pathname);
+  if (entry) return go(entry);
+  select(null);
 }
 
 function openSelected(): boolean {
@@ -59,7 +69,7 @@ const KEYS: Record<string, () => boolean | void> = {
   b: () => (location.pathname !== "/" ? go("/") : false),
   r: toggleFirstSheet,
   "?": openShortcuts,
-  Escape: () => select(null),
+  Escape: escapeKey,
 };
 
 /** Keys inside a text field: Cmd-Enter saves the form, Escape leaves the field. */

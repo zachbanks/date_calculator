@@ -190,7 +190,7 @@ async fn an_entry_can_be_pinned_to_the_default_template() {
     let h = Harness::new();
     let e = h.add("Gym 12/31/2026 #default").await;
     let path = format!("/entries/{}", e["id"]);
-    let html = h.html(&path).await;
+    let html = h.html(&format!("{path}/edit")).await;
     assert!(
         html.contains("<option value=\"Default\" selected>"),
         "the pinned template is selected: {html}"

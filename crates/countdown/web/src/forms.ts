@@ -82,6 +82,17 @@ export function installForms(): void {
     const toggle = closest(e.target, "[data-toggle]")?.dataset["toggle"];
     if (toggle) toggleSheet(toggle);
   });
+  // The custom color picker carries its color into its radio and picks it.
+  document.addEventListener("input", (e) => {
+    const picker = e.target;
+    if (!(picker instanceof HTMLInputElement) || !picker.matches(".color-picker input[type=color]")) return;
+    const radio = picker.parentElement?.querySelector<HTMLInputElement>("input[data-custom-color]");
+    if (!radio) return;
+    radio.value = picker.value;
+    radio.checked = true;
+    picker.parentElement?.style.setProperty("--swatch", picker.value);
+    picker.parentElement?.classList.add("is-set");
+  });
   document.addEventListener("change", (e) => {
     if (e.target instanceof HTMLInputElement && e.target.matches("input[type=date][data-picker-for]")) {
       picked(e.target);

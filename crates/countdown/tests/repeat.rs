@@ -77,7 +77,7 @@ async fn the_page_and_the_form_show_the_repeat() {
     assert!(h.html("/cards").await.contains("Every 2 Weeks"));
 
     let path = format!("/entries/{}", e["id"]);
-    let page = h.html(&path).await;
+    let page = h.html(&format!("{path}/edit")).await;
     assert!(page.contains("name=\"repeat\" value=\"2w\""), "{page}");
     assert!(page.contains("<datalist id=\"repeat-presets\">"), "{page}");
 

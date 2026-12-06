@@ -8,6 +8,7 @@ mod calc;
 mod calendar;
 mod cards;
 mod clock;
+mod color;
 mod entry;
 mod layout;
 mod lists;
@@ -36,6 +37,7 @@ pub fn routes(app: AppState) -> Router {
         .route("/palette", get(lists::palette))
         .route("/entries", post(lists::quick_add))
         .route("/entries/{id}", get(entry::show).post(entry::update))
+        .route("/entries/{id}/edit", get(entry::edit))
         .route("/entries/{id}/{action}", post(entry::set_state))
         .route("/preview", get(lists::preview))
         .route("/trash", get(lists::trash))

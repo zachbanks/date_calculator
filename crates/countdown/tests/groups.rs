@@ -56,7 +56,7 @@ async fn the_entry_form_sets_the_group_and_suggests_names() {
     let e = h.add("Tires 10/1/2026").await;
     let path = format!("/entries/{}", e["id"]);
 
-    let page = h.html(&path).await;
+    let page = h.html(&format!("{path}/edit")).await;
     assert!(page.contains("name=\"group\" value=\"\""), "{page}");
     assert!(
         page.contains("<datalist id=\"group-names\"><option value=\"Car\">"),

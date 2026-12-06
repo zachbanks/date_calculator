@@ -413,8 +413,10 @@ needs the token.
   custom order is kept while a date sort is chosen. Done entries are
   listed below. The cards reload every minute.
   After a delete or archive, an Undo button shows at the top.
-- **Entry page:** a live timer (days, hours, minutes, seconds), the
-  alerts, and the edit form.
+- **Entry page:** a live timer (days, hours, minutes, seconds) and the
+  alerts. Edit (or E) opens the edit page; Esc goes back without saving.
+  Color is a row of swatches, a custom color, or none (follow the
+  template); templates use the same picker.
 - **Calculator:** dcalc in the browser. Type a start and an end in any
   common format, or pick them with the calendar buttons (a typed time
   is kept). Syntax Reference (or R) shows and hides the syntax sheet.
@@ -429,8 +431,8 @@ needs the token.
 The UI is keyboard-first. Cmd-K (Ctrl-K) opens the command bar: jump to
 a countdown or tab, run a command, or quick-add the typed line. Press ?
 for every shortcut. Some: N or / for a new countdown, J / K to move
-between cards, Enter to open, E to edit, A to archive, # to delete,
-U to undo, G then C, K, T, R or S to switch tabs, Cmd-Enter to save.
+between cards, Enter to open, E to edit (Esc leaves without saving),
+A to archive, # to delete, U to undo, G then C, K, T, R or S to switch tabs, Cmd-Enter to save.
 
 htmx is vendored in `crates/countdown/assets/`, so the pages load no
 third-party scripts. The rest of the browser code is TypeScript (see

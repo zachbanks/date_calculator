@@ -1,5 +1,6 @@
 //! The Templates and Settings pages.
 
+use super::color::color_field;
 use super::layout::{
     alert_list_text, blank_none, channel_list, channels_field, choice, error_line, offsets_help,
     page, repeat_field, text_field,
@@ -159,11 +160,9 @@ fn template_form(action: &str, form: &TemplateForm, submit: &str) -> Markup {
             (offsets_help())
             (text_field("Channels", "channels", &form.channels, "From Settings"))
             span.help { "ha, pushover, both (ha,pushover) or none. Blank uses Settings." }
-            div.two {
-                (text_field("Color", "color", &form.color, "#e0a526"))
-                (choice("priority", "Priority", &form.priority,
-                    &[("normal", "Normal"), ("high", "High")]))
-            }
+            (color_field(&form.color, "None"))
+            (choice("priority", "Priority", &form.priority,
+                &[("normal", "Normal"), ("high", "High")]))
             (repeat_field(&form.repeat, "Never"))
             button type="submit" { (submit) }
         }
