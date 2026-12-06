@@ -48,3 +48,29 @@ async fn old_alert_lists_gain_the_day_of_alert_after_an_upgrade() {
     let offsets: Vec<String> = event.offsets.iter().map(ToString::to_string).collect();
     assert_eq!(offsets, ["7d", "1d", "0"]);
 }
+
+#[tokio::test]
+async fn the_old_home_assistant_keys_are_removed() {
+    // HA moved to a webhook; the old token must not linger in the file.
+    let mut h = Harness::new();
+    let conn = rusqlite::Connection::open(h.db_path()).unwrap();
+    conn.execute_batch(
+        "INSERT INTO settings (key, value) VALUES
+             ('notify.ha_url', 'http://ha.test'),
+             ('notify.ha_service', 'notify.mobile_app_phone'),
+             ('notify.ha_token', 'old-ha-token'),
+             ('notify.pushover_user', 'kept');
+         PRAGMA user_version = 4;",
+    )
+    .unwrap();
+    drop(conn);
+    h.restart();
+    let store = Store::open(&h.db_path()).unwrap();
+    for key in ["notify.ha_url", "notify.ha_service", "notify.ha_token"] {
+        assert_eq!(store.setting(key).unwrap(), None, "{key}");
+    }
+    assert_eq!(
+        store.setting("notify.pushover_user").unwrap().as_deref(),
+        Some("kept")
+    );
+}

@@ -8,12 +8,8 @@ use common::stub::Stub;
 use common::{Harness, utc};
 use countdown::sender::NotifyConfig;
 
-fn ha_fields(url: &str) -> Vec<(&str, &str)> {
-    vec![
-        ("ha_url", url),
-        ("ha_service", "notify.mobile_app_phone"),
-        ("ha_token", "ha-status-token"),
-    ]
+fn hook(base: &str) -> String {
+    format!("{base}/api/webhook/countdown-status")
 }
 
 /// The chip for `channel` on the Settings page: its class and text.
@@ -40,7 +36,11 @@ async fn new_keys_are_yellow_until_a_send_works_then_green() {
     let stub = Stub::start().await;
     let h = Harness::configured(NotifyConfig::default());
     let url = stub.url();
-    h.form("/settings/notifications", &ha_fields(&url)).await;
+    h.form(
+        "/settings/notifications",
+        &[("ha_webhook", hook(&url).as_str())],
+    )
+    .await;
     let c = chip(&h.html("/settings").await, "ha");
     assert!(c.contains("untested") && c.ends_with(">Untested"), "{c}");
 
@@ -55,8 +55,11 @@ async fn new_keys_are_yellow_until_a_send_works_then_green() {
     assert!(c.contains("working") && c.contains("Working"), "{c}");
 
     // Changing the keys makes it untested again.
-    h.form("/settings/notifications", &[("ha_service", "notify.other")])
-        .await;
+    h.form(
+        "/settings/notifications",
+        &[("ha_webhook", format!("{url}/api/webhook/other").as_str())],
+    )
+    .await;
     let c = chip(&h.html("/settings").await, "ha");
     assert!(c.ends_with(">Untested"), "{c}");
 }
@@ -67,7 +70,11 @@ async fn a_failed_alert_turns_the_chip_red_with_the_error() {
     stub.reply(401, "nope");
     let h = Harness::configured(NotifyConfig::default());
     let url = stub.url();
-    h.form("/settings/notifications", &ha_fields(&url)).await;
+    h.form(
+        "/settings/notifications",
+        &[("ha_webhook", hook(&url).as_str())],
+    )
+    .await;
     h.patch(
         "/api/v1/settings",
         serde_json::json!({ "default_channels": "ha" }),
@@ -112,5 +119,19 @@ async fn settings_save_on_change_with_no_save_buttons() {
     assert!(
         config[..config.find('>').unwrap()].contains("422"),
         "{html}"
+    );
+}
+
+#[tokio::test]
+async fn send_test_does_not_inherit_the_autosave_select() {
+    // The form selects #notifications from its reply; the test reply has
+    // none, so an inherited select would blank the result line.
+    let html = Harness::new().html("/settings").await;
+    let button = &html[html
+        .find("hx-post=\"/settings/notifications/test/ha\"")
+        .unwrap()..];
+    assert!(
+        button[..button.find('>').unwrap()].contains("hx-select=\"unset\""),
+        "{button}"
     );
 }

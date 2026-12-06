@@ -67,9 +67,9 @@ impl App {
 }
 
 /// The settings one channel sends with.
-fn fields(c: &NotifyConfig, channel: Channel) -> [&Option<String>; 3] {
+fn fields(c: &NotifyConfig, channel: Channel) -> [&Option<String>; 2] {
     match channel {
-        Channel::Ha => [&c.ha_url, &c.ha_service, &c.ha_token],
-        Channel::Pushover => [&c.pushover_token, &c.pushover_user, &None],
+        Channel::Ha => [&c.ha_webhook, &None],
+        Channel::Pushover => [&c.pushover_token, &c.pushover_user],
     }
 }

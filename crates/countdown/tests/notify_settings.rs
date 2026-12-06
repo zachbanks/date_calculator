@@ -8,15 +8,18 @@ use common::stub::Stub;
 use common::{Harness, alert_statuses, utc};
 use countdown::sender::NotifyConfig;
 
-const HA_TOKEN: &str = "ha-settings-token";
+const HOOK_ID: &str = "countdown-settings-hook";
 const PUSHOVER_TOKEN: &str = "pushover-settings-token";
 const PUSHOVER_USER: &str = "pushover-settings-user";
 
-fn ha_fields<'a>(url: &'a str, token: &'a str) -> Vec<(&'a str, &'a str)> {
+/// The webhook URL on the stub at `base`, or blank (keep the saved one).
+fn hook(base: &str) -> String {
+    format!("{base}/api/webhook/{HOOK_ID}")
+}
+
+fn ha_fields(webhook: &str) -> Vec<(&str, &str)> {
     vec![
-        ("ha_url", url),
-        ("ha_service", "notify.mobile_app_phone"),
-        ("ha_token", token),
+        ("ha_webhook", webhook),
         ("pushover_token", ""),
         ("pushover_user", ""),
     ]
@@ -35,7 +38,7 @@ async fn saving_home_assistant_settings_turns_the_channel_on() {
     let h = Harness::configured(NotifyConfig::default());
     let url = stub.url();
     let res = h
-        .form("/settings/notifications", &ha_fields(&url, HA_TOKEN))
+        .form("/settings/notifications", &ha_fields(&hook(&url)))
         .await;
     assert_eq!(res.status, StatusCode::SEE_OTHER, "{}", res.body);
     assert_eq!(res.location.as_deref(), Some("/settings"));
@@ -43,26 +46,22 @@ async fn saving_home_assistant_settings_turns_the_channel_on() {
     let e = send_one(&h, "Call mom 7/8/2026 11am").await;
     assert_eq!(alert_statuses(&e)[0].1, "sent");
     let got = stub.only();
-    assert_eq!(got.path, "/api/services/notify/mobile_app_phone");
-    assert_eq!(
-        got.header("authorization"),
-        Some("Bearer ha-settings-token")
-    );
+    assert_eq!(got.path, format!("/api/webhook/{HOOK_ID}"));
+    assert_eq!(got.json()["title"], "Call mom is now");
 }
 
 #[tokio::test]
 async fn the_settings_page_never_shows_a_saved_secret() {
     let h = Harness::configured(NotifyConfig::default());
-    let mut fields = ha_fields("http://ha.test", HA_TOKEN);
-    fields[3] = ("pushover_token", PUSHOVER_TOKEN);
-    fields[4] = ("pushover_user", PUSHOVER_USER);
+    let hook_url = hook("http://ha.test");
+    let mut fields = ha_fields(&hook_url);
+    fields[1] = ("pushover_token", PUSHOVER_TOKEN);
+    fields[2] = ("pushover_user", PUSHOVER_USER);
     h.form("/settings/notifications", &fields).await;
     let html = h.html("/settings").await;
-    for secret in [HA_TOKEN, PUSHOVER_TOKEN, PUSHOVER_USER] {
+    for secret in [HOOK_ID, PUSHOVER_TOKEN, PUSHOVER_USER] {
         assert!(!html.contains(secret), "{secret} leaked: {html}");
     }
-    assert!(html.contains("http://ha.test"), "{html}");
-    assert!(html.contains("Saved"), "shows that a token is set: {html}");
 }
 
 #[tokio::test]
@@ -70,15 +69,11 @@ async fn a_blank_secret_field_keeps_the_saved_secret() {
     let stub = Stub::start().await;
     let h = Harness::configured(NotifyConfig::default());
     let url = stub.url();
-    h.form("/settings/notifications", &ha_fields(&url, HA_TOKEN))
+    h.form("/settings/notifications", &ha_fields(&hook(&url)))
         .await;
-    h.form("/settings/notifications", &ha_fields(&url, ""))
-        .await;
+    h.form("/settings/notifications", &ha_fields("")).await;
     send_one(&h, "Call mom 7/8/2026 11am").await;
-    assert_eq!(
-        stub.only().header("authorization"),
-        Some("Bearer ha-settings-token")
-    );
+    assert_eq!(stub.only().path, format!("/api/webhook/{HOOK_ID}"));
 }
 
 #[tokio::test]
@@ -86,15 +81,19 @@ async fn clearing_a_channel_turns_it_off() {
     let h = Harness::configured(NotifyConfig::default());
     h.form(
         "/settings/notifications",
-        &ha_fields("http://ha.test", HA_TOKEN),
+        &ha_fields(&hook("http://ha.test")),
     )
     .await;
-    let mut fields = ha_fields("http://ha.test", "");
+    let mut fields = ha_fields("");
     fields.push(("ha_clear", "on"));
     h.form("/settings/notifications", &fields).await;
     let e = send_one(&h, "Call mom 7/8/2026 11am").await;
     assert_eq!(e["alerts"][0]["status"], "failed");
-    assert!(!h.html("/settings").await.contains("Saved"));
+    assert!(
+        h.html("/settings")
+            .await
+            .contains("placeholder=\"Not Set\"")
+    );
 }
 
 #[tokio::test]
@@ -102,7 +101,7 @@ async fn the_test_button_sends_a_test_message() {
     let stub = Stub::start().await;
     let h = Harness::configured(NotifyConfig::default());
     let url = stub.url();
-    h.form("/settings/notifications", &ha_fields(&url, HA_TOKEN))
+    h.form("/settings/notifications", &ha_fields(&hook(&url)))
         .await;
     let res = h.form("/settings/notifications/test/ha", &[]).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
@@ -119,17 +118,11 @@ async fn the_test_button_uses_keys_typed_but_not_saved() {
     let h = Harness::configured(NotifyConfig::default());
     let url = stub.url();
     let res = h
-        .form(
-            "/settings/notifications/test/ha",
-            &ha_fields(&url, HA_TOKEN),
-        )
+        .form("/settings/notifications/test/ha", &ha_fields(&hook(&url)))
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
     assert!(res.body.contains("Sent"), "{}", res.body);
-    assert_eq!(
-        stub.only().header("authorization"),
-        Some("Bearer ha-settings-token")
-    );
+    assert_eq!(stub.only().path, format!("/api/webhook/{HOOK_ID}"));
 
     // Nothing was saved: the channel is still off.
     assert!(h.html("/settings").await.contains("Not Set"));
@@ -142,17 +135,14 @@ async fn a_test_with_a_typed_key_keeps_the_other_saved_values() {
     let stub = Stub::start().await;
     let h = Harness::configured(NotifyConfig::default());
     let url = stub.url();
-    h.form("/settings/notifications", &ha_fields(&url, HA_TOKEN))
+    h.form("/settings/notifications", &ha_fields(&hook(&url)))
         .await;
-    // The token field is blank (saved), the URL is still filled.
+    // The webhook field is blank: the saved one is used.
     let res = h
-        .form("/settings/notifications/test/ha", &ha_fields(&url, ""))
+        .form("/settings/notifications/test/ha", &ha_fields(""))
         .await;
     assert!(res.body.contains("Sent"), "{}", res.body);
-    assert_eq!(
-        stub.only().header("authorization"),
-        Some("Bearer ha-settings-token")
-    );
+    assert_eq!(stub.only().path, format!("/api/webhook/{HOOK_ID}"));
 }
 
 #[tokio::test]
@@ -160,32 +150,56 @@ async fn saved_keys_show_as_masked_ghost_text() {
     let h = Harness::configured(NotifyConfig::default());
     h.form(
         "/settings/notifications",
-        &ha_fields("http://ha.test", HA_TOKEN),
+        &ha_fields(&hook("http://ha.test")),
     )
     .await;
     let html = h.html("/settings").await;
     assert!(
-        html.contains("name=\"ha_token\" value=\"\" placeholder=\"••••••••\""),
+        html.contains("name=\"ha_webhook\" value=\"\" placeholder=\"••••••••\""),
         "{html}"
     );
     assert!(!html.contains("Saved. Leave blank"), "{html}");
-    assert!(!html.contains(HA_TOKEN));
+    assert!(!html.contains(HOOK_ID));
 }
 
 #[tokio::test]
 async fn server_environment_values_are_the_defaults() {
     let stub = Stub::start().await;
     let h = Harness::configured(NotifyConfig {
-        ha_url: Some(stub.url()),
-        ha_token: Some(HA_TOKEN.into()),
+        ha_webhook: Some(hook(&stub.url())),
         ..NotifyConfig::default()
     });
     send_one(&h, "Call mom 7/8/2026 11am").await;
-    assert_eq!(
-        stub.only().header("authorization"),
-        Some("Bearer ha-settings-token")
-    );
+    assert_eq!(stub.only().path, format!("/api/webhook/{HOOK_ID}"));
     let html = h.html("/settings").await;
     assert!(html.contains("Set by the server environment"), "{html}");
-    assert!(!html.contains(HA_TOKEN));
+    assert!(!html.contains(HOOK_ID));
+}
+
+#[tokio::test]
+async fn the_webhook_must_be_a_web_address() {
+    let h = Harness::configured(NotifyConfig::default());
+    let res = h
+        .form("/settings/notifications", &ha_fields("countdown-hook"))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    assert!(res.body.contains("http://"), "{}", res.body);
+}
+
+#[tokio::test]
+async fn the_page_has_no_notify_service_or_token_fields() {
+    // Home Assistant picks who is notified, in its own automation.
+    let html = Harness::configured(NotifyConfig::default())
+        .html("/settings")
+        .await;
+    for gone in [
+        "ha_service",
+        "ha_token",
+        "ha_url\"",
+        "Notify Service",
+        "zach",
+    ] {
+        assert!(!html.contains(gone), "{gone}: {html}");
+    }
+    assert!(html.contains("Webhook URL"), "{html}");
 }

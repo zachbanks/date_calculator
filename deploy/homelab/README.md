@@ -25,7 +25,7 @@ Put them in `~/docker/countdown/.env` (mode 600). Never commit it.
 | Key | Needed |
 |---|---|
 | `COUNTDOWN_API_TOKEN` | Yes. For `/api/v1` (dcalc, Raycast). |
-| `COUNTDOWN_HA_TOKEN` | For Home Assistant alerts. |
+| `COUNTDOWN_HA_WEBHOOK_URL` | Optional. Home Assistant alerts; can be set in Settings instead. |
 | `COUNTDOWN_PUSHOVER_TOKEN`, `COUNTDOWN_PUSHOVER_USER` | For Pushover alerts. |
 | `TS_AUTHKEY` | Only to log the node in again. |
 

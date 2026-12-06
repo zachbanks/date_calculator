@@ -1,5 +1,6 @@
-//! The Notifications part of the Settings page: Home Assistant and
-//! Pushover details, a Clear box per channel and a Send Test button.
+//! The Notifications part of the Settings page: the Home Assistant
+//! webhook and the Pushover keys, a Clear box per channel and a Send
+//! Test button.
 //! Saved secrets are never rendered: a saved one shows as masked ghost
 //! text. The form saves on each change; Send Test uses the keys as
 //! typed. Each channel has a chip: green working, yellow not tested,
@@ -15,14 +16,11 @@ use maud::{Markup, html};
 use serde::Deserialize;
 
 /// The Notifications form, as typed. Blank secret fields keep the
-/// saved secret; a ticked Clear box removes the channel's secrets. An
-/// absent plain field keeps the saved value.
+/// saved secret; a ticked Clear box removes the channel's secrets.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct NotifyForm {
-    ha_url: Option<String>,
-    ha_service: Option<String>,
-    ha_token: String,
+    ha_webhook: String,
     ha_clear: Option<String>,
     pushover_token: String,
     pushover_user: String,
@@ -38,9 +36,7 @@ impl NotifyForm {
         };
         let pushover_clear = self.pushover_clear.is_some();
         NotifyInput {
-            ha_url: self.ha_url,
-            ha_service: self.ha_service,
-            ha_token: secret(self.ha_token, self.ha_clear.is_some()),
+            ha_webhook: secret(self.ha_webhook, self.ha_clear.is_some()),
             pushover_token: secret(self.pushover_token, pushover_clear),
             pushover_user: secret(self.pushover_user, pushover_clear),
         }
@@ -96,11 +92,10 @@ pub fn section(view: &NotifyView, error: Option<&str>) -> Markup {
                 hx-select="#notifications" hx-swap="outerHTML" {
                 fieldset {
                     legend { "Home Assistant " (status_chip("ha", &view.ha_status, false)) }
-                    (plain("URL", "ha_url", &view.ha_url, &view.ha_url_default))
-                    (plain("Notify Service", "ha_service", &view.ha_service,
-                        &view.ha_service_default))
-                    (secret("Long-Lived Access Token", "ha_token", view.ha_token))
-                    (clear_box("ha_clear", view.ha_token == Source::Saved))
+                    (secret("Webhook URL", "ha_webhook", view.ha_webhook))
+                    p.help { "Add an automation with a Webhook trigger in Home Assistant; "
+                        "it decides who is notified. See the README." }
+                    (clear_box("ha_clear", view.ha_webhook == Source::Saved))
                     (test_button("ha"))
                 }
                 fieldset {
@@ -126,15 +121,6 @@ fn status_chip(channel: &str, status: &ChannelStatus, oob: bool) -> Markup {
     html! {
         span id={ "status-" (channel) } class={ "chip status " (class) } title=(title)
             hx-swap-oob=[oob.then_some("true")] { (text) }
-    }
-}
-
-fn plain(label: &str, name: &str, value: &str, default: &str) -> Markup {
-    html! {
-        label { (label)
-            input type="text" name=(name) value=(value) placeholder=(default)
-                autocomplete="off" spellcheck="false";
-        }
     }
 }
 
@@ -165,7 +151,9 @@ fn test_button(channel: &str) -> Markup {
     html! {
         div.test-row {
             button.secondary type="button" hx-post={ "/settings/notifications/test/" (channel) }
-                hx-include="closest form" hx-target=(target) hx-swap="innerHTML" { "Send Test" }
+                hx-include="closest form" hx-target=(target) hx-select="unset" hx-swap="innerHTML" {
+                "Send Test"
+            }
             span id={ "test-" (channel) } {}
         }
     }

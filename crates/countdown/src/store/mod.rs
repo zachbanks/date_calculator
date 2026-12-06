@@ -97,6 +97,9 @@ ALTER TABLE templates DROP COLUMN repeats_yearly;
 "#,
     // Groups: a name entries are collected under on the board.
     "ALTER TABLE entries ADD COLUMN group_name TEXT;",
+    // Home Assistant moved to a webhook: drop the old address, notify
+    // service and access token, so no unused secret stays in the file.
+    "DELETE FROM settings WHERE key IN ('notify.ha_url', 'notify.ha_service', 'notify.ha_token');",
 ];
 
 /// A store error, already worded for the user where it matters.

@@ -5,10 +5,8 @@ use super::{Store, StoreResult};
 use crate::sender::NotifyConfig;
 use rusqlite::{OptionalExtension, params};
 
-const KEYS: [&str; 5] = [
-    "notify.ha_url",
-    "notify.ha_service",
-    "notify.ha_token",
+const KEYS: [&str; 3] = [
+    "notify.ha_webhook",
     "notify.pushover_token",
     "notify.pushover_user",
 ];
@@ -16,12 +14,9 @@ const KEYS: [&str; 5] = [
 impl Store {
     /// The saved notification settings; unset fields are `None`.
     pub fn notify_config(&self) -> StoreResult<NotifyConfig> {
-        let [ha_url, ha_service, ha_token, pushover_token, pushover_user] =
-            KEYS.map(|key| self.setting(key));
+        let [ha_webhook, pushover_token, pushover_user] = KEYS.map(|key| self.setting(key));
         Ok(NotifyConfig {
-            ha_url: ha_url?,
-            ha_service: ha_service?,
-            ha_token: ha_token?,
+            ha_webhook: ha_webhook?,
             pushover_token: pushover_token?,
             pushover_user: pushover_user?,
         })
@@ -29,13 +24,7 @@ impl Store {
 
     /// Replaces the saved notification settings; `None` removes a key.
     pub fn save_notify_config(&self, c: &NotifyConfig) -> StoreResult<()> {
-        let values = [
-            &c.ha_url,
-            &c.ha_service,
-            &c.ha_token,
-            &c.pushover_token,
-            &c.pushover_user,
-        ];
+        let values = [&c.ha_webhook, &c.pushover_token, &c.pushover_user];
         for (key, value) in KEYS.iter().zip(values) {
             self.set_setting(key, value.as_deref())?;
         }

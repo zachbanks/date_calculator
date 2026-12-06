@@ -6,19 +6,14 @@ use super::{HaConfig, HaSender, PushoverConfig, PushoverSender, Senders};
 use crate::model::Channel;
 use std::sync::Arc;
 
-/// The Home Assistant address when none is set.
-pub const DEFAULT_HA_URL: &str = "http://homeassistant.internal";
-/// The HA notify service when none is set.
-pub const DEFAULT_HA_SERVICE: &str = "notify.mobile_app_zach_iphone";
 /// The Pushover API.
 pub const PUSHOVER_API: &str = "https://api.pushover.net";
 
 /// Sender details. `None` means "not set here".
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct NotifyConfig {
-    pub ha_url: Option<String>,
-    pub ha_service: Option<String>,
-    pub ha_token: Option<String>,
+    /// The Home Assistant webhook URL. Its ID is a secret.
+    pub ha_webhook: Option<String>,
     pub pushover_token: Option<String>,
     pub pushover_user: Option<String>,
 }
@@ -27,9 +22,7 @@ pub struct NotifyConfig {
 impl std::fmt::Debug for NotifyConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NotifyConfig")
-            .field("ha_url", &self.ha_url)
-            .field("ha_service", &self.ha_service)
-            .field("ha_token", &self.ha_token.as_ref().map(|_| "***"))
+            .field("ha_webhook", &self.ha_webhook.as_ref().map(|_| "***"))
             .field(
                 "pushover_token",
                 &self.pushover_token.as_ref().map(|_| "***"),
@@ -44,9 +37,7 @@ impl NotifyConfig {
     pub fn over(&self, defaults: &NotifyConfig) -> NotifyConfig {
         let pick = |a: &Option<String>, b: &Option<String>| a.clone().or_else(|| b.clone());
         NotifyConfig {
-            ha_url: pick(&self.ha_url, &defaults.ha_url),
-            ha_service: pick(&self.ha_service, &defaults.ha_service),
-            ha_token: pick(&self.ha_token, &defaults.ha_token),
+            ha_webhook: pick(&self.ha_webhook, &defaults.ha_webhook),
             pushover_token: pick(&self.pushover_token, &defaults.pushover_token),
             pushover_user: pick(&self.pushover_user, &defaults.pushover_user),
         }
@@ -55,7 +46,7 @@ impl NotifyConfig {
     /// Whether `channel` has everything it needs to send.
     pub fn is_ready(&self, channel: Channel) -> bool {
         match channel {
-            Channel::Ha => self.ha_token.is_some(),
+            Channel::Ha => self.ha_webhook.is_some(),
             Channel::Pushover => self.pushover_token.is_some() && self.pushover_user.is_some(),
         }
     }
@@ -64,17 +55,9 @@ impl NotifyConfig {
 /// A sender for each channel that has its secrets.
 pub fn build(config: &NotifyConfig) -> Senders {
     let mut senders = Senders::new();
-    if let Some(token) = &config.ha_token {
+    if let Some(webhook_url) = &config.ha_webhook {
         let ha = HaConfig {
-            base_url: config
-                .ha_url
-                .clone()
-                .unwrap_or_else(|| DEFAULT_HA_URL.into()),
-            token: token.clone(),
-            service: config
-                .ha_service
-                .clone()
-                .unwrap_or_else(|| DEFAULT_HA_SERVICE.into()),
+            webhook_url: webhook_url.clone(),
         };
         senders.insert(Channel::Ha, Arc::new(HaSender::new(ha)));
     }

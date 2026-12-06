@@ -15,13 +15,10 @@ pub enum SecretChange {
     Clear,
 }
 
-/// Changes from the Settings page. Plain fields replace the saved value
-/// (blank removes it, so the server default applies; `None` keeps it).
+/// Changes from the Settings page. Every field is a secret.
 #[derive(Clone, Debug, Default)]
 pub struct NotifyInput {
-    pub ha_url: Option<String>,
-    pub ha_service: Option<String>,
-    pub ha_token: SecretChange,
+    pub ha_webhook: SecretChange,
     pub pushover_token: SecretChange,
     pub pushover_user: SecretChange,
 }
@@ -34,15 +31,11 @@ pub enum Source {
     Unset,
 }
 
-/// What the Settings page may show: plain values, and for each secret
-/// only where it comes from.
+/// What the Settings page may show: for each secret only where it
+/// comes from.
 #[derive(Clone, Debug)]
 pub struct NotifyView {
-    pub ha_url: String,
-    pub ha_service: String,
-    pub ha_url_default: String,
-    pub ha_service_default: String,
-    pub ha_token: Source,
+    pub ha_webhook: Source,
     pub pushover_token: Source,
     pub pushover_user: Source,
     pub ha_status: ChannelStatus,
@@ -92,14 +85,7 @@ impl App {
         };
         let live = saved.over(&env);
         Ok(NotifyView {
-            ha_url: saved.ha_url.clone().unwrap_or_default(),
-            ha_service: saved.ha_service.clone().unwrap_or_default(),
-            ha_url_default: env.ha_url.clone().unwrap_or(sender::DEFAULT_HA_URL.into()),
-            ha_service_default: env
-                .ha_service
-                .clone()
-                .unwrap_or(sender::DEFAULT_HA_SERVICE.into()),
-            ha_token: source(&saved.ha_token, &env.ha_token),
+            ha_webhook: source(&saved.ha_webhook, &env.ha_webhook),
             pushover_token: source(&saved.pushover_token, &env.pushover_token),
             pushover_user: source(&saved.pushover_user, &env.pushover_user),
             ha_status: self.channel_status(Channel::Ha, &live)?,
@@ -122,13 +108,7 @@ impl App {
     /// The saved settings with `input` applied, not saved.
     fn saved_with(&self, input: NotifyInput) -> AppResult<NotifyConfig> {
         let mut c = self.db().notify_config()?;
-        if let Some(url) = input.ha_url {
-            c.ha_url = non_blank(&url);
-        }
-        if let Some(service) = input.ha_service {
-            c.ha_service = non_blank(&service);
-        }
-        apply(&mut c.ha_token, input.ha_token);
+        apply(&mut c.ha_webhook, input.ha_webhook);
         apply(&mut c.pushover_token, input.pushover_token);
         apply(&mut c.pushover_user, input.pushover_user);
         Ok(c)
@@ -191,10 +171,10 @@ fn apply(slot: &mut Option<String>, change: SecretChange) {
 /// Settings save one field at a time, so half a Pushover pair is fine:
 /// the channel stays off until both are set.
 fn check(c: &NotifyConfig) -> AppResult<()> {
-    for url in [&c.ha_url].into_iter().flatten() {
+    for url in [&c.ha_webhook].into_iter().flatten() {
         if !(url.starts_with("http://") || url.starts_with("https://")) {
             return Err(AppError::invalid(
-                "The Home Assistant URL must start with http:// or https://.",
+                "The webhook URL must start with http:// or https://.",
             ));
         }
     }
