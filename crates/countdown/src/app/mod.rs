@@ -170,7 +170,7 @@ impl App {
             channels: None,
             color: None,
             priority: Priority::Normal,
-            repeats_yearly: false,
+            repeat: None,
             is_default: false,
         };
         apply_template_input(&mut t, input)?;
@@ -302,6 +302,7 @@ impl App {
                 // A new date starts over; a finished entry counts down
                 // again if the date is still ahead.
                 entry.occurrence = 0;
+                entry.current_local = entry.target_local;
                 if entry.state == EntryState::Done {
                     entry.state = EntryState::Active;
                 }
@@ -393,8 +394,8 @@ impl App {
         let mut entry = new_entry(&db, &input, self.reference(&settings), now)?;
         check_target(&entry, &settings)?;
         let eff = effective(&db, &entry, &settings)?;
-        if eff.repeats_yearly {
-            advance_occurrence(&mut entry, &settings, now);
+        if let Some(repeat) = eff.repeat {
+            advance_occurrence(&mut entry, repeat, &settings, now);
         }
         let target = entry.target();
         let alerts = plan(&entry, &eff, &settings)

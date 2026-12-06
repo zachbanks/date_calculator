@@ -10,4 +10,5 @@ pub mod calc;
 pub mod date_expr;
 pub mod duration;
 pub mod quick_add;
+pub mod repeat;
 pub mod zone;

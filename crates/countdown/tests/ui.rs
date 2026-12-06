@@ -17,6 +17,21 @@ async fn card_titles(h: &Harness) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn the_sort_control_stays_after_a_date_sort() {
+    let h = Harness::new();
+    h.add("Alpha 12/1/2026").await;
+    h.form("/cards/sort", &[("sort", "soonest")]).await;
+    let page = h.html("/").await;
+    for sort in ["soonest", "latest", "custom"] {
+        assert!(
+            page.contains(&format!("name=\"sort\" value=\"{sort}\"")),
+            "{sort}: {page}"
+        );
+    }
+    assert!(page.contains("aria-pressed=\"true\" name=\"sort\" value=\"soonest\""));
+}
+
+#[tokio::test]
 async fn cards_sort_by_date_either_way_and_keep_the_custom_order() {
     let h = Harness::new();
     let a = h.add("Alpha 12/1/2026").await;
@@ -36,13 +51,10 @@ async fn cards_sort_by_date_either_way_and_keep_the_custom_order() {
         "new ones go first"
     );
     let html = h.html("/").await;
+    let pressed = "aria-pressed=\"true\" name=\"sort\" value=\"custom\"";
     assert!(
-        html.contains("aria-pressed=\"true\" name=\"sort\" value=\"custom\""),
+        html.contains(pressed) && html.contains("data-sortable"),
         "{html}"
-    );
-    assert!(
-        html.contains("data-sortable"),
-        "custom order can be dragged"
     );
 
     let res = h.form("/cards/sort", &[("sort", "latest")]).await;

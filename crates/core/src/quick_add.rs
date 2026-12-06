@@ -9,12 +9,14 @@
 //!    (before any options). A `;` forces the split: everything before it
 //!    is the title, everything after it is the date.
 //! 3. Options, at the end: `@<offsets>` (alert offsets, see
-//!    [`crate::alert::parse_alert_list`]; the day-of alert is implied)
-//!    and `#<template>`. A bare `@` is still dcalc's time connector
+//!    [`crate::alert::parse_alert_list`]; the day-of alert is implied),
+//!    `*<repeat>` (see [`crate::repeat`]: `*2w`, `*monthly`) and
+//!    `#<template>`. A bare `@` is still dcalc's time connector
 //!    (`td @ 9am`), not an option.
 
 use crate::alert::{AlertOffset, AlertOffsetError, parse_alert_list};
 use crate::date_expr::{DateExprError, ParseContext, ParsedExpr, parse_expr};
+use crate::repeat::{Repeat, RepeatError};
 use chrono::NaiveDateTime;
 use std::fmt;
 
@@ -29,6 +31,8 @@ pub struct QuickAdd {
     pub offsets: Option<Vec<AlertOffset>>,
     /// `#` template name, if one was given.
     pub template: Option<String>,
+    /// `*` repeat, if one was given.
+    pub repeat: Option<Repeat>,
 }
 
 /// Why a quick-add line couldn't be read.
@@ -44,6 +48,7 @@ pub enum QuickAddError {
         error: DateExprError,
     },
     BadOffsets(AlertOffsetError),
+    BadRepeat(RepeatError),
     /// `#` with no name, or a name with characters other than letters,
     /// digits, `-` and `_`.
     BadTemplate,
@@ -60,6 +65,7 @@ impl fmt::Display for QuickAddError {
                 write!(f, "invalid date \"{text}\": {error}")
             }
             QuickAddError::BadOffsets(e) => write!(f, "{e}"),
+            QuickAddError::BadRepeat(e) => write!(f, "{e}"),
             QuickAddError::BadTemplate => {
                 write!(f, "a template name needs letters, digits, - or _ after #")
             }
@@ -75,7 +81,12 @@ pub fn parse_quick_add(
     reference: NaiveDateTime,
     ctx: &ParseContext,
 ) -> Result<QuickAdd, QuickAddError> {
-    let (body, offsets, template) = split_options(line)?;
+    let Options {
+        body,
+        offsets,
+        template,
+        repeat,
+    } = split_options(line)?;
 
     let (title, date_text, target) = match body.split_once(';') {
         Some((title, date_text)) => {
@@ -99,20 +110,30 @@ pub fn parse_quick_add(
         target,
         offsets,
         template,
+        repeat,
     })
 }
 
-type Options = (String, Option<Vec<AlertOffset>>, Option<String>);
+/// The line split into its body and its trailing options.
+struct Options {
+    body: String,
+    offsets: Option<Vec<AlertOffset>>,
+    template: Option<String>,
+    repeat: Option<Repeat>,
+}
 
-/// Strips trailing `@offsets` and `#template` words off the line.
+/// Strips trailing `@offsets`, `*repeat` and `#template` words off the line.
 fn split_options(line: &str) -> Result<Options, QuickAddError> {
     let mut words: Vec<&str> = line.split_whitespace().collect();
     let mut raw_offsets: Option<Vec<&str>> = None;
     let mut template = None;
+    let mut repeat = None;
 
     while let Some(&last) = words.last() {
         if let Some(list) = last.strip_prefix('@').filter(|l| !l.is_empty()) {
             raw_offsets.get_or_insert_with(Vec::new).push(list);
+        } else if let Some(text) = last.strip_prefix('*') {
+            repeat = Some(text.parse().map_err(QuickAddError::BadRepeat)?);
         } else if let Some(name) = last.strip_prefix('#') {
             let valid = !name.is_empty()
                 && name
@@ -133,7 +154,12 @@ fn split_options(line: &str) -> Result<Options, QuickAddError> {
         .map(|lists| parse_alert_list(&lists.join(",")))
         .transpose()
         .map_err(QuickAddError::BadOffsets)?;
-    Ok((words.join(" "), offsets, template))
+    Ok(Options {
+        body: words.join(" "),
+        offsets,
+        template,
+        repeat,
+    })
 }
 
 /// Finds the longest suffix of `body` that is a valid date expression.

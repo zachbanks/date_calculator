@@ -40,7 +40,7 @@ async fn templates_are_created_edited_made_default_and_deleted() {
         ("channels", ""),
         ("color", ""),
         ("priority", "normal"),
-        ("repeats", "no"),
+        ("repeat", ""),
     ];
     let res = h.form("/templates", &fields).await;
     assert_eq!(res.status, StatusCode::SEE_OTHER, "{}", res.body);
@@ -51,11 +51,11 @@ async fn templates_are_created_edited_made_default_and_deleted() {
 
     let mut edit = fields;
     edit[1] = ("offsets", "14d");
-    edit[5] = ("repeats", "yes");
+    edit[5] = ("repeat", "1y");
     h.form(&path, &edit).await;
     let lease = template(&h, "Lease").await;
     assert_eq!(lease["offsets"], json!(["14d", "0"]));
-    assert_eq!(lease["repeats_yearly"], true);
+    assert_eq!(lease["repeat"], "1y");
 
     h.form(&format!("{path}/default"), &[]).await;
     let gym = h.add("Gym 12/31/2026").await;

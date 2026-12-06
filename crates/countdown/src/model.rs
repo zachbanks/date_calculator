@@ -4,6 +4,7 @@ use chrono::{DateTime, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
 use datekit_core::alert::AlertOffset;
 use datekit_core::date_expr::{ParseContext, ParsedExpr};
+use datekit_core::repeat::Repeat;
 use serde::Serialize;
 use std::fmt;
 use std::str::FromStr;
@@ -249,7 +250,8 @@ pub struct Template {
     pub channels: Option<Vec<Channel>>,
     pub color: Option<String>,
     pub priority: Priority,
-    pub repeats_yearly: bool,
+    /// `None` doesn't repeat.
+    pub repeat: Option<Repeat>,
     pub is_default: bool,
 }
 
@@ -263,6 +265,9 @@ pub struct Entry {
     /// The first occurrence: wall-clock time, in `zone` when set, else
     /// floating (read in the home zone).
     pub target_local: NaiveDateTime,
+    /// The current occurrence, the same way. Equal to `target_local`
+    /// until a repeat moves it on.
+    pub current_local: NaiveDateTime,
     pub has_time: bool,
     /// The zone label as written (`PST`, `America/Los_Angeles`, `UTC-8`).
     pub zone: Option<String>,
@@ -274,8 +279,10 @@ pub struct Entry {
     pub offsets: Option<Vec<AlertOffset>>,
     pub channels: Option<Vec<Channel>>,
     pub priority: Option<Priority>,
-    pub repeats_yearly: Option<bool>,
-    /// Years added to `target_local` for the current occurrence.
+    /// `None` follows the template; `Some(None)` never repeats.
+    pub repeat: Option<Option<Repeat>>,
+    /// How many times the entry has moved to a new occurrence. Alerts
+    /// belong to one occurrence.
     pub occurrence: u32,
     pub state: EntryState,
     pub created_at: DateTime<Utc>,
@@ -286,12 +293,8 @@ pub struct Entry {
 impl Entry {
     /// The current occurrence's target as a parsed value.
     pub fn target(&self) -> ParsedExpr {
-        let local = self
-            .target_local
-            .checked_add_months(chrono::Months::new(self.occurrence * 12))
-            .unwrap_or(self.target_local);
         ParsedExpr {
-            local,
+            local: self.current_local,
             has_time: self.has_time,
             zone: self
                 .zone
@@ -325,7 +328,7 @@ pub struct Effective {
     pub channels: Vec<Channel>,
     pub color: Option<String>,
     pub priority: Priority,
-    pub repeats_yearly: bool,
+    pub repeat: Option<Repeat>,
     pub template_name: Option<String>,
 }
 
@@ -355,10 +358,9 @@ impl Effective {
                 .priority
                 .or(template.map(|t| t.priority))
                 .unwrap_or_default(),
-            repeats_yearly: entry
-                .repeats_yearly
-                .or(template.map(|t| t.repeats_yearly))
-                .unwrap_or(false),
+            repeat: entry
+                .repeat
+                .unwrap_or_else(|| template.and_then(|t| t.repeat)),
             template_name: template.map(|t| t.name.clone()),
         }
     }

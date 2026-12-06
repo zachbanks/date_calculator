@@ -2,7 +2,7 @@
 
 use super::layout::{
     alert_list_text, blank_none, breakdown, channel_list, channels_field, choice, error_line,
-    offsets_help, page, parse_yes_no, status_chip, text_field, title_case, when, yes_no,
+    offsets_help, page, repeat_field, status_chip, text_field, title_case, when,
 };
 use super::{AppState, WebResult, rerender};
 use crate::app::{EntryInput, TemplateView};
@@ -29,8 +29,8 @@ pub struct EntryForm {
     /// "ha,pushover"; blank follows the template; "none" sends nothing.
     channels: Option<String>,
     priority: Option<String>,
-    /// "", "yes" or "no".
-    repeats: Option<String>,
+    /// "" follows the template; "never" or a repeat ("2w").
+    repeat: Option<String>,
 }
 
 impl EntryForm {
@@ -48,9 +48,9 @@ impl EntryForm {
             offsets: overrides.offsets.then(|| alert_list_text(&entry.offsets)),
             channels: overrides.channels.then(|| channel_list(&entry.channels)),
             priority: overrides.priority.then(|| entry.priority.to_string()),
-            repeats: overrides
-                .repeats_yearly
-                .then(|| yes_no(entry.repeats_yearly).to_string()),
+            repeat: overrides
+                .repeat
+                .then(|| entry.repeat.clone().unwrap_or_else(|| "never".into())),
         }
     }
 
@@ -69,7 +69,8 @@ impl EntryForm {
             offsets: inherit(self.offsets),
             channels: self.channels.map(|text| channels_field(&text)),
             priority: inherit(self.priority),
-            repeats_yearly: self.repeats.map(|text| parse_yes_no(&text)),
+            repeat: self.repeat.map(|text| blank_none(&text)),
+            repeats_yearly: None,
         }
     }
 }
@@ -221,9 +222,8 @@ fn edit_form(entry: &EntryView, form: &EntryForm, templates: &[TemplateView]) ->
             div.two {
                 (choice("priority", "Priority", &value(&form.priority),
                     &[("", "From Template"), ("normal", "Normal"), ("high", "High")]))
-                (choice("repeats", "Repeat Yearly", &value(&form.repeats),
-                    &[("", "From Template"), ("yes", "Yes"), ("no", "No")]))
             }
+            (repeat_field(&value(&form.repeat), "Blank Follows the Template"))
             button type="submit" { "Save" kbd { "⌘↵" } }
         }
     }

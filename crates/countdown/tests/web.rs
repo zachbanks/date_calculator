@@ -121,7 +121,7 @@ async fn editing_an_entry_through_the_form() {
                 ("offsets", "2d"),
                 ("channels", ""),
                 ("priority", ""),
-                ("repeats", ""),
+                ("repeat", ""),
             ],
         )
         .await;

@@ -390,8 +390,8 @@ version is picked up at once.
 Settings → Calendar has a private iCalendar link. Subscribe to it in
 Apple Calendar, Google Calendar, Fantastical or any app that takes a
 calendar URL. Active and done countdowns show as events: all-day for
-date-only entries, a 30-minute event for timed ones, and a yearly
-repeat when the entry repeats. Each alert also becomes an alarm on its
+date-only entries, a 30-minute event for timed ones, and a matching
+repeat rule (every 2 weeks, every month) when the entry repeats. Each alert also becomes an alarm on its
 event, so the calendar app reminds you at the same times. Apps refresh
 it about hourly. The link
 is a secret: anyone with it can read your countdowns. Reset Link
@@ -400,16 +400,30 @@ replaces it, and the old one stops working.
 ### Quick add
 
 One line makes an entry: a title, then a date in dcalc syntax, then
-optional alert offsets and a template. The preview waits for a date
-before it shows an error.
+optional alert offsets, a repeat and a template. The preview waits for
+a date before it shows an error.
 
 ```
 Dentist recall 11/24/2026+90d @30d,7d #renewal
 Call mom next fri at 2pm
 Launch stream 7/20 9pm PST @1h
 Taxes 4/15 @!0       # no alert on the day
+Rent 1/1 *1mo        # repeats every month
 Thing; 12/1          # ";" forces the split between title and date
 ```
+
+### Repeats
+
+An entry can repeat every N days, weeks, months or years: `*1d`, `*2w`,
+`*3mo`, `*1y` (or `*daily`, `*weekly`, `*monthly`, `*yearly`) in quick
+add, or the Repeat field on the entry or template. `never` stops it.
+When one occurrence is over, the entry moves to the next one and its
+alerts start again. Occurrences count from the first date, so a monthly
+entry on the 31st falls on the 30th or 28th in shorter months and goes
+back to the 31st after. Templates can repeat too; an entry's own Repeat
+wins over its template's. The API takes `repeat` ("2w"; "" never; null
+follows the template) and returns `repeat` and `repeat_text`; the older
+`repeats_yearly` still works.
 
 ### Alert offsets
 

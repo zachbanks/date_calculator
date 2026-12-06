@@ -21,7 +21,10 @@ pub fn card(entry: &EntryView) -> Markup {
                 @if !countdown.unit.is_empty() { span.unit { (title_case(&countdown.unit)) } }
             }
             (breakdown(countdown))
-            div.when { (when(&entry.target)) }
+            div.when {
+                (when(&entry.target))
+                @if let Some(text) = &entry.repeat_text { span.repeat title="Repeats" { "↻ " (text) } }
+            }
             @if !entry.alerts.is_empty() {
                 div.chips {
                     span.section-label { "Reminders" }
@@ -56,13 +59,14 @@ pub fn quick_add(line: &str, error: Option<&str>) -> Markup {
 
 /// How to write a quick-add line.
 pub fn guide() -> Markup {
-    let rows: [(&str, &str); 6] = [
+    let rows: [(&str, &str); 7] = [
         ("Lease end 12/1", "Name, Then Date"),
         ("Call mom tm 6pm", "Tomorrow at 6 PM"),
         ("Launch fri 9pm PST", "With a Time Zone"),
         ("Renewal 1/5/27 @30d,7d", "Extra Alerts"),
         ("Taxes 4/15 @!0", "No Alert When Due"),
         ("Gym +90d #renewal", "Use a Template"),
+        ("Rent 1/1 *1mo", "Repeat Every Month"),
     ];
     html! {
         details.guide open {

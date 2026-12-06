@@ -10,11 +10,30 @@ use crate::store::Store;
 use chrono::{DateTime, NaiveDateTime, Utc};
 use datekit_core::alert::{AlertOffset, parse_alert_list};
 use datekit_core::date_expr::{ParseContext, ParsedExpr, parse_expr};
-use datekit_core::quick_add::parse_quick_add;
+use datekit_core::quick_add::{QuickAdd, parse_quick_add};
+use datekit_core::repeat::Repeat;
 
 /// Offsets as typed: the day-of alert is implied unless `!0` skips it.
 fn offsets(text: &str) -> AppResult<Vec<AlertOffset>> {
     parse_alert_list(text).map_err(|e| AppError::new("invalid_offsets", e.to_string()))
+}
+
+/// A repeat as typed: blank or "never" doesn't repeat.
+fn repeat(text: &str) -> AppResult<Option<Repeat>> {
+    let text = text.trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("never") {
+        return Ok(None);
+    }
+    text.parse()
+        .map(Some)
+        .map_err(|e: datekit_core::repeat::RepeatError| {
+            AppError::new("invalid_repeat", e.to_string())
+        })
+}
+
+/// The older yes/no repeat.
+fn yearly(yes: bool) -> Option<Repeat> {
+    yes.then_some(Repeat::YEARLY)
 }
 
 fn channels(text: &str) -> AppResult<Vec<Channel>> {
@@ -65,20 +84,14 @@ pub fn new_entry(
     reference: NaiveDateTime,
     now: DateTime<Utc>,
 ) -> AppResult<Entry> {
-    let (title, date_text, target, offsets, template) = match &input.line {
-        Some(line) => {
-            let q = parse_quick_add(line, reference, &ParseContext::default())?;
-            (q.title, q.date_text, q.target, q.offsets, q.template)
-        }
-        None => {
-            let Some(date) = &input.date else {
-                return Err(AppError::new("invalid_date", "an entry needs a date"));
-            };
-            let title = input.title.clone().unwrap_or_default();
-            let target = parse_date(date, reference)?;
-            (title, date.trim().to_string(), target, None, None)
-        }
-    };
+    let QuickAdd {
+        title,
+        date_text,
+        target,
+        offsets,
+        template,
+        repeat,
+    } = parse_input(input, reference)?;
     let template_id = match template {
         Some(name) => Some(find_template(db, &name)?.id),
         None => None,
@@ -88,6 +101,7 @@ pub fn new_entry(
         title,
         date_text,
         target_local: target.local,
+        current_local: target.local,
         has_time: target.has_time,
         zone: target.zone.map(|z| z.label().to_string()),
         note: String::new(),
@@ -97,12 +111,30 @@ pub fn new_entry(
         offsets,
         channels: None,
         priority: None,
-        repeats_yearly: None,
+        repeat: repeat.map(Some),
         occurrence: 0,
         state: EntryState::Active,
         created_at: now,
         updated_at: now,
         trashed_at: None,
+    })
+}
+
+/// The quick-add line, or the title and date fields when there's no line.
+fn parse_input(input: &EntryInput, reference: NaiveDateTime) -> AppResult<QuickAdd> {
+    if let Some(line) = &input.line {
+        return Ok(parse_quick_add(line, reference, &ParseContext::default())?);
+    }
+    let Some(date) = &input.date else {
+        return Err(AppError::new("invalid_date", "an entry needs a date"));
+    };
+    Ok(QuickAdd {
+        title: input.title.clone().unwrap_or_default(),
+        date_text: date.trim().to_string(),
+        target: parse_date(date, reference)?,
+        offsets: None,
+        template: None,
+        repeat: None,
     })
 }
 
@@ -124,6 +156,7 @@ pub fn apply_entry_input(
         let target = parse_date(&date, reference)?;
         entry.date_text = date.trim().to_string();
         entry.target_local = target.local;
+        entry.current_local = target.local;
         entry.has_time = target.has_time;
         entry.zone = target.zone.map(|z| z.label().to_string());
     }
@@ -164,8 +197,11 @@ fn apply_overrides(db: &Store, entry: &mut Entry, input: EntryInput) -> AppResul
             .transpose()
             .map_err(AppError::invalid)?;
     }
-    if let Some(repeats) = input.repeats_yearly {
-        entry.repeats_yearly = repeats;
+    if let Some(value) = input.repeats_yearly {
+        entry.repeat = value.map(yearly);
+    }
+    if let Some(value) = input.repeat {
+        entry.repeat = value.as_deref().map(repeat).transpose()?;
     }
     Ok(())
 }
@@ -186,8 +222,11 @@ pub fn apply_template_input(t: &mut Template, input: TemplateInput) -> AppResult
     if let Some(priority) = input.priority {
         t.priority = priority.parse().map_err(AppError::invalid)?;
     }
-    if let Some(repeats) = input.repeats_yearly {
-        t.repeats_yearly = repeats;
+    if let Some(yes) = input.repeats_yearly {
+        t.repeat = yearly(yes);
+    }
+    if let Some(value) = input.repeat {
+        t.repeat = repeat(&value)?;
     }
     Ok(())
 }
