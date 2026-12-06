@@ -87,7 +87,9 @@ pub fn section(current: &str) -> Markup {
     html! {
         section.panel #appearance {
             h2 { "Appearance" }
-            form.themes method="post" action="/settings/theme" {
+            // Not boosted: htmx would swap only the body and keep the old
+            // /theme.css in the head, so the new colours would not load.
+            form.themes method="post" action="/settings/theme" hx-boost="false" {
                 @for t in &THEMES {
                     button type="submit" aria-pressed=(t.id == current) name="theme" value=(t.id) {
                         span.swatch style={ "--sw-bg: " (t.swatch.0) "; --sw-accent: " (t.swatch.1) } {}

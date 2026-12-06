@@ -62,3 +62,13 @@ async fn inter_is_served_from_the_app() {
         "the font is declared"
     );
 }
+
+#[tokio::test]
+async fn choosing_a_theme_reloads_the_page_so_its_colours_load() {
+    // htmx swaps only the body on a boosted form, so the head's
+    // /theme.css link would keep the old theme.
+    let h = Harness::new();
+    let settings = h.html("/settings").await;
+    let form = r#"<form class="themes" method="post" action="/settings/theme" hx-boost="false">"#;
+    assert!(settings.contains(form), "{settings}");
+}
