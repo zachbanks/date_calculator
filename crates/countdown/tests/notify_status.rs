@@ -31,7 +31,7 @@ async fn a_channel_with_no_keys_is_red() {
     let html = h.html("/settings").await;
     for channel in ["ha", "pushover"] {
         let c = chip(&html, channel);
-        assert!(c.contains("failing") && c.contains("Not Set Up"), "{c}");
+        assert!(c.contains("failing") && c.ends_with(">Off"), "{c}");
     }
 }
 
@@ -42,7 +42,7 @@ async fn new_keys_are_yellow_until_a_send_works_then_green() {
     let url = stub.url();
     h.form("/settings/notifications", &ha_fields(&url)).await;
     let c = chip(&h.html("/settings").await, "ha");
-    assert!(c.contains("untested") && c.contains("Not Tested"), "{c}");
+    assert!(c.contains("untested") && c.ends_with(">Untested"), "{c}");
 
     let res = h.form("/settings/notifications/test/ha", &[]).await;
     assert!(
@@ -58,7 +58,7 @@ async fn new_keys_are_yellow_until_a_send_works_then_green() {
     h.form("/settings/notifications", &[("ha_service", "notify.other")])
         .await;
     let c = chip(&h.html("/settings").await, "ha");
-    assert!(c.contains("Not Tested"), "{c}");
+    assert!(c.ends_with(">Untested"), "{c}");
 }
 
 #[tokio::test]
@@ -92,7 +92,7 @@ async fn half_a_pushover_pair_saves_without_an_error() {
     let html = h.html("/settings").await;
     assert!(!html.contains("po-token"), "a saved key is never shown");
     let c = chip(&html, "pushover");
-    assert!(c.contains("Not Set Up"), "{c}");
+    assert!(c.ends_with(">Off"), "{c}");
 }
 
 #[tokio::test]

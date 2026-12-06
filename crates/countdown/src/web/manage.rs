@@ -234,7 +234,7 @@ fn settings_page(form: &SettingsForm, error: Option<&str>, sections: &Markup) ->
         "/settings",
         html! {
             div.list-head { h1 { "Settings" } }
-            div.panel-grid {
+            div.settings-grid {
                 section.panel #general {
                     h2 { "General" }
                     (error_line(error))

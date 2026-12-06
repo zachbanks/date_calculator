@@ -119,8 +119,8 @@ pub fn section(view: &NotifyView, error: Option<&str>) -> Markup {
 fn status_chip(channel: &str, status: &ChannelStatus, oob: bool) -> Markup {
     let (class, text, title) = match status {
         ChannelStatus::Working => ("working", "Working", "The last message went through."),
-        ChannelStatus::Untested => ("untested", "Not Tested", "Press Send Test to check it."),
-        ChannelStatus::NotSetUp => ("failing", "Not Set Up", "Add its keys to turn it on."),
+        ChannelStatus::Untested => ("untested", "Untested", "Press Send Test to check it."),
+        ChannelStatus::NotSetUp => ("failing", "Off", "Add its keys to turn it on."),
         ChannelStatus::Failing(e) => ("failing", "Failing", e.as_str()),
     };
     html! {
