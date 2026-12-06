@@ -57,10 +57,8 @@ pub(super) fn is_bare_digit_time(s: &str) -> bool {
 fn parse_12_hour(s: &str) -> Option<NaiveTime> {
     let (digits, is_pm) = if let Some(rest) = s.strip_suffix("am") {
         (rest, false)
-    } else if let Some(rest) = s.strip_suffix("pm") {
-        (rest, true)
     } else {
-        return None;
+        (s.strip_suffix("pm")?, true)
     };
 
     let (hour_str, minute_str) = match digits.split_once(':') {
