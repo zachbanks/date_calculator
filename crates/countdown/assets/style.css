@@ -323,8 +323,9 @@ form.stack > button { justify-self: start; }
 .themes button { display: inline-flex; align-items: center; gap: .45rem; background: var(--panel-2);
                  color: var(--fg); border: 1px solid var(--line); }
 .themes button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.swatch { width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid var(--line);
-          background: linear-gradient(135deg, var(--sw-bg) 50%, var(--sw-accent) 50%); }
+.themes button[aria-pressed=true]::after { content: "✓"; color: var(--accent); font-weight: 700; }
+.themes .swatch { width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid var(--line);
+                  background: linear-gradient(135deg, var(--sw-bg) 50%, var(--sw-accent) 50%); }
 
 /* ----- calculator ----- */
 .calc-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
@@ -398,16 +399,16 @@ button[aria-expanded="true"] { border-color: var(--accent); color: var(--accent)
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .color-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; border: 0; padding: 0; margin: 0; }
 .color-picker legend { padding: 0; margin-bottom: .3rem; font: inherit; font-size: .8rem; color: var(--muted); }
-.swatch { position: relative; width: 1.6rem; height: 1.6rem; border-radius: 50%; cursor: pointer;
+.color-picker .swatch { position: relative; width: 1.6rem; height: 1.6rem; border-radius: 50%; cursor: pointer;
           background: var(--swatch, var(--panel-2)); border: 1px solid var(--line); }
-.swatch > input[type=radio] { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.swatch:has(input:checked) { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
-.swatch:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
-.swatch.none { background: linear-gradient(135deg, transparent 45%, var(--muted) 45% 55%, transparent 55%),
+.color-picker .swatch > input[type=radio] { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.color-picker .swatch:has(input:checked) { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
+.color-picker .swatch:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.color-picker .swatch.none { background: linear-gradient(135deg, transparent 45%, var(--muted) 45% 55%, transparent 55%),
                var(--panel-2); }
-.swatch.custom { background: conic-gradient(#ef4444, #e0a526, #22c55e, #3b82f6, #a855f7, #ef4444); }
-.swatch.custom.is-set { background: var(--swatch); }
-.swatch.custom > input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0;
+.color-picker .swatch.custom { background: conic-gradient(#ef4444, #e0a526, #22c55e, #3b82f6, #a855f7, #ef4444); }
+.color-picker .swatch.custom.is-set { background: var(--swatch); }
+.color-picker .swatch.custom > input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0;
                                      cursor: pointer; border: 0; padding: 0; }
 
 /* ----- chip pickers (group, tags) ----- */
