@@ -9,7 +9,7 @@ import { installForms, restoreGuide, restoreSheets } from "./forms.ts";
 import { shownText } from "./format.ts";
 import { installKeys } from "./keys.ts";
 import { installPalette, togglePalette } from "./palette.ts";
-import { startClock, startEntryTimer, toggleTwelveHour } from "./timers.ts";
+import { startClock, startEntryTimer } from "./timers.ts";
 
 const COPIED_MS = 1500;
 
@@ -39,9 +39,6 @@ function installMarkupHooks(): void {
     }
     const live = closest(e.target, "[data-copy-live]");
     if (live) copyLive(live);
-    const mode = closest(e.target, ".clock-mode");
-    const clock = mode?.closest<HTMLElement>(".clock");
-    if (clock) toggleTwelveHour(clock);
   });
   document.addEventListener("submit", (e) => {
     const message = e.target instanceof HTMLFormElement ? e.target.dataset["confirm"] : undefined;
