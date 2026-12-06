@@ -9,6 +9,7 @@ repository.workspace = true
 [dependencies]
 datekit-core.workspace = true
 axum.workspace = true
+maud.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 chrono-tz.workspace = true
 rusqlite.workspace = true

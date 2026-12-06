@@ -57,13 +57,7 @@ struct ErrorBody<'a> {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let status = match self.0.code {
-            "not_found" => StatusCode::NOT_FOUND,
-            "unauthorized" => StatusCode::UNAUTHORIZED,
-            "conflict" => StatusCode::CONFLICT,
-            "internal" => StatusCode::INTERNAL_SERVER_ERROR,
-            _ => StatusCode::UNPROCESSABLE_ENTITY,
-        };
+        let status = self.0.status();
         (status, Json(ErrorBody { error: &self.0 })).into_response()
     }
 }

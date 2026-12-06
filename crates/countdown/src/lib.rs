@@ -1,7 +1,8 @@
 //! `countdown`: a self-hosted countdown server with lead-time alerts.
 //!
 //! [`app::App`] holds every operation. [`api`] exposes them as JSON
-//! under `/api/v1` (bearer token). Time comes from an injected
+//! under `/api/v1` (bearer token) and [`web`] as HTML pages (no login;
+//! the tailnet is the boundary). Time comes from an injected
 //! [`clock::Clock`] and alerts go out through [`sender::Sender`]s, so
 //! tests can control both.
 
@@ -13,6 +14,7 @@ pub mod schedule;
 pub mod sender;
 pub mod store;
 pub mod view;
+pub mod web;
 
 use app::App;
 use axum::Router;
@@ -20,7 +22,9 @@ use std::sync::Arc;
 
 /// The whole HTTP surface.
 pub fn router(app: Arc<App>) -> Router {
-    Router::new().merge(api::routes(app.clone()))
+    Router::new()
+        .merge(api::routes(app.clone()))
+        .merge(web::routes(app))
 }
 
 /// Runs the scheduler until the process ends: tick, then sleep until the
