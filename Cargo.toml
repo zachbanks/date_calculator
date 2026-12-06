@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/dcalc"]
+members = ["crates/core", "crates/dcalc", "crates/countdown"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,6 +20,14 @@ iana-time-zone = "0.1"
 clap = { version = "4", features = ["derive"] }
 # Terminal styling for CLI output; auto-disables on non-tty/NO_COLOR.
 owo-colors = { version = "4", features = ["supports-colors"] }
+# countdown server: HTTP, async runtime, SQLite, HTML and outbound HTTP.
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal", "io-std"] }
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
+serde_json = "1"
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Deserializing config files.
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
