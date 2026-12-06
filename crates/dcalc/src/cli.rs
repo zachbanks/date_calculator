@@ -1,6 +1,7 @@
 //! Command-line argument definitions.
 
 use clap::{Parser, ValueEnum};
+use datekit_core::calc::ClockStyle;
 use datekit_core::duration::OutputFormat as DurationOutputFormat;
 
 /// Calculate the human-readable time between two dates (optionally with a
@@ -170,58 +171,11 @@ pub enum TimeFormat {
     Hour12,
 }
 
-impl TimeFormat {
-    /// Renders the compact target form used on an offset calculation's
-    /// result line, e.g. `"Wed, Sept 16, 2026"`. A time is appended only
-    /// when the calculation carries a time of day.
-    pub fn format_projected(self, dt: chrono::NaiveDateTime, has_time: bool) -> String {
-        // chrono abbreviates September as "Sep"; use the familiar "Sept"
-        // spelling in this compact, human-facing result format.
-        let date = dt
-            .format("%a, %b %-d, %Y")
-            .to_string()
-            .replace(", Sep ", ", Sept ");
-
-        if has_time {
-            let time = match self {
-                TimeFormat::Hour24 => dt.format("%H:%M").to_string(),
-                TimeFormat::Hour12 => dt.format("%-I:%M %p").to_string(),
-            };
-            format!("{date} {time}")
-        } else {
-            date
-        }
-    }
-
-    /// Renders `dt` as a long-form date (`Weekday, Month DD, YYYY`)
-    /// followed by a clock time in this format, e.g.
-    /// `"Wednesday, July 08, 2026 14:30"` or
-    /// `"Wednesday, July 08, 2026 2:30 PM"`.
-    pub fn format(self, dt: chrono::NaiveDateTime) -> String {
-        match self {
-            TimeFormat::Hour24 => dt.format("%A, %B %d, %Y %H:%M").to_string(),
-            TimeFormat::Hour12 => dt.format("%A, %B %d, %Y %-I:%M %p").to_string(),
-        }
-    }
-
-    /// Renders just `dt`'s date, long-form, with no clock time, e.g.
-    /// `"Wednesday, July 08, 2026"`. Used when the expression carried no
-    /// time of day, so echoing a clock time (always midnight in that
-    /// case) wouldn't add information.
-    pub fn format_date_only(self, dt: chrono::NaiveDateTime) -> String {
-        dt.format("%A, %B %d, %Y").to_string()
-    }
-
-    /// Renders `dt` for a Start:/End: echo line: the full date+time form
-    /// when `has_time` is set (the expression carried an actual time of
-    /// day), or the date-only form otherwise. Centralizes this choice
-    /// here, alongside the two renderings it picks between, rather than
-    /// leaving the caller to branch on `has_time` itself.
-    pub fn render(self, dt: chrono::NaiveDateTime, has_time: bool) -> String {
-        if has_time {
-            self.format(dt)
-        } else {
-            self.format_date_only(dt)
+impl From<TimeFormat> for ClockStyle {
+    fn from(f: TimeFormat) -> Self {
+        match f {
+            TimeFormat::Hour24 => ClockStyle::Hour24,
+            TimeFormat::Hour12 => ClockStyle::Hour12,
         }
     }
 }
@@ -255,41 +209,5 @@ mod tests {
     fn single_argument_with_leading_hyphen_is_not_mistaken_for_a_flag() {
         let cli = Cli::parse_from(["date_calculator", "-21y"]);
         assert_eq!(cli.tokens(), &["-21y".to_string()]);
-    }
-
-    #[test]
-    fn render_picks_date_only_or_date_and_time_based_on_has_time() {
-        let dt = chrono::NaiveDate::from_ymd_opt(2026, 7, 8)
-            .unwrap()
-            .and_hms_opt(14, 30, 0)
-            .unwrap();
-        assert_eq!(
-            TimeFormat::Hour24.render(dt, false),
-            "Wednesday, July 08, 2026"
-        );
-        assert_eq!(
-            TimeFormat::Hour24.render(dt, true),
-            "Wednesday, July 08, 2026 14:30"
-        );
-        assert_eq!(
-            TimeFormat::Hour12.render(dt, true),
-            "Wednesday, July 08, 2026 2:30 PM"
-        );
-    }
-
-    #[test]
-    fn projected_format_is_compact_and_keeps_time_when_present() {
-        let dt = chrono::NaiveDate::from_ymd_opt(2026, 9, 16)
-            .unwrap()
-            .and_hms_opt(14, 30, 0)
-            .unwrap();
-        assert_eq!(
-            TimeFormat::Hour24.format_projected(dt, false),
-            "Wed, Sept 16, 2026"
-        );
-        assert_eq!(
-            TimeFormat::Hour12.format_projected(dt, true),
-            "Wed, Sept 16, 2026 2:30 PM"
-        );
     }
 }

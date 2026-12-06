@@ -6,6 +6,7 @@
 //! server.
 
 pub mod alert;
+pub mod calc;
 pub mod date_expr;
 pub mod duration;
 pub mod quick_add;
