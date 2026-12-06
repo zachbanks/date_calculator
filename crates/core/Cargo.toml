@@ -1,0 +1,13 @@
+[package]
+name = "datekit-core"
+description = "Date-expression parsing and duration formatting shared by dcalc and countdown."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

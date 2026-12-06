@@ -52,7 +52,7 @@ pub struct DateDiff {
 ///
 /// ```
 /// use chrono::NaiveDate;
-/// use date_calculator::duration::diff;
+/// use datekit_core::duration::diff;
 ///
 /// let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
 /// let end = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
@@ -126,7 +126,7 @@ pub fn diff(start: NaiveDateTime, end: NaiveDateTime) -> DateDiff {
 ///
 /// ```
 /// use chrono::NaiveDate;
-/// use date_calculator::duration::{diff, format_hms};
+/// use datekit_core::duration::{diff, format_hms};
 ///
 /// let start = NaiveDate::from_ymd_opt(2026, 7, 7).unwrap().and_hms_opt(16, 0, 0).unwrap();
 /// let end = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap().and_hms_opt(23, 0, 0).unwrap();
@@ -172,7 +172,7 @@ pub enum OutputFormat {
 ///
 /// ```
 /// use chrono::NaiveDate;
-/// use date_calculator::duration::{diff, format_human, OutputFormat};
+/// use datekit_core::duration::{diff, format_human, OutputFormat};
 ///
 /// let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
 /// let end = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();

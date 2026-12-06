@@ -1,7 +1,7 @@
 //! Command-line argument definitions.
 
-use crate::duration::OutputFormat as DurationOutputFormat;
 use clap::{Parser, ValueEnum};
+use datekit_core::duration::OutputFormat as DurationOutputFormat;
 
 /// Calculate the human-readable time between two dates (optionally with a
 /// time of day).
@@ -119,7 +119,7 @@ impl Cli {
     /// The raw positional date/time tokens, unsplit. Resolving these into
     /// a `(START, END)` pair requires a reference time and the active
     /// keyword aliases (to validate candidate splits), which aren't
-    /// available here — see [`crate::date_expr::choose_split`], called
+    /// available here — see [`datekit_core::date_expr::choose_split`], called
     /// from `main`.
     pub fn tokens(&self) -> &[String] {
         &self.dates

@@ -13,7 +13,7 @@
 //! Each value must be one of the canonical keyword names `"today"`,
 //! `"yesterday"`, or `"tomorrow"` (case-insensitive).
 
-use crate::date_expr::{KeywordAliases, RelativeDay};
+use datekit_core::date_expr::{KeywordAliases, RelativeDay};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt;
@@ -137,7 +137,8 @@ mod tests {
         let aliases = load_from_str("").unwrap();
         // "td" is a built-in; resolving it should work with no config.
         assert_eq!(
-            crate::date_expr::parse_date_expr_with_aliases("td", reference(), &aliases).unwrap(),
+            datekit_core::date_expr::parse_date_expr_with_aliases("td", reference(), &aliases)
+                .unwrap(),
             reference()
         );
     }
@@ -152,7 +153,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            crate::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases).unwrap(),
+            datekit_core::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases)
+                .unwrap(),
             reference() + chrono::Duration::days(1)
         );
     }
@@ -167,7 +169,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            crate::date_expr::parse_date_expr_with_aliases("yh", reference(), &aliases).unwrap(),
+            datekit_core::date_expr::parse_date_expr_with_aliases("yh", reference(), &aliases)
+                .unwrap(),
             reference() - chrono::Duration::days(1)
         );
     }
@@ -197,7 +200,8 @@ mod tests {
 
         let aliases = load_from_file(file.path()).unwrap();
         assert_eq!(
-            crate::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases).unwrap(),
+            datekit_core::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases)
+                .unwrap(),
             reference() + chrono::Duration::days(1)
         );
     }

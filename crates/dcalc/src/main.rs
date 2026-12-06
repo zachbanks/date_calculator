@@ -15,9 +15,9 @@
 
 use chrono::{NaiveDate, NaiveDateTime};
 use clap::Parser;
-use date_calculator::cli::Cli;
-use date_calculator::date_expr::{choose_split, contains_offset, parse_date_expr_with_aliases};
-use date_calculator::duration::{diff, format_human};
+use datekit_core::date_expr::{choose_split, contains_offset, parse_date_expr_with_aliases};
+use datekit_core::duration::{diff, format_human};
+use dcalc::cli::Cli;
 use owo_colors::{OwoColorize, Stream, Style};
 use std::path::Path;
 use std::process::ExitCode;
@@ -26,8 +26,8 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     let aliases = match cli.config.as_deref() {
-        Some(path) => date_calculator::config::load_from_file(Path::new(path)),
-        None => date_calculator::config::load_default(),
+        Some(path) => dcalc::config::load_from_file(Path::new(path)),
+        None => dcalc::config::load_default(),
     };
     let aliases = match aliases {
         Ok(aliases) => aliases,

@@ -1,4 +1,13 @@
-# date_calculator
+# datekit
+
+Date tools that share one date-expression parser:
+
+- `dcalc` (`crates/dcalc`): a CLI that reports the time between two dates.
+- `datekit-core` (`crates/core`): the shared parser and duration library.
+
+The rest of this file documents `dcalc`.
+
+## dcalc
 
 A CLI that reports the human-readable time between two dates — optionally
 with a time of day. Accepts absolute dates and relative, human-readable
@@ -12,8 +21,8 @@ date_calculator [OPTIONS] <START> <END>
 ```
 
 With one date argument, START defaults to today. Installed globally as
-`dcalc` (symlinked into `/opt/homebrew/bin`, which is ahead of
-`/usr/bin` on `PATH`). Not named `dc` — that's already the system's
+`dcalc` (a symlink at `~/.local/bin/dcalc` pointing to
+`target/release/date_calculator`). Not named `dc` — that's already the system's
 arbitrary-precision calculator at `/usr/bin/dc`.
 
 Each of START and END can be one quoted argument, or spread across
@@ -233,26 +242,30 @@ cargo build --release
 ## Testing
 
 ```bash
-cargo test          # unit + doc + integration tests
-cargo clippy --all-targets -- -D warnings
+cargo test --workspace          # unit + doc + integration tests
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 ## Design
 
-Logic lives in a library (`src/lib.rs`) with four modules, kept
-independently testable and reusable by other front ends:
+The repo is a Cargo workspace.
+
+`crates/core` (`datekit-core`) is a pure library with no I/O and no
+clock reads. The caller always passes the reference time.
 
 - `date_expr` — parses a date (and optional time-of-day) expression
   string into a `NaiveDateTime`; owns the `KeywordAliases` table
   relative keywords resolve through.
 - `duration` — computes a calendar-aware year/month/day/hour/minute
   breakdown between two date-times and renders it as text.
+
+`crates/dcalc` is the CLI. It does all date math locally.
+
 - `config` — loads user-defined keyword aliases from a TOML file and
   layers them on top of the built-ins.
 - `cli` — clap argument definitions; resolves the 1-or-2 positional
   date arguments into `(start, end)`, defaulting `start` to `"today"`.
-
-`src/main.rs` wires the library to stdin/stdout/exit codes.
+- `main.rs` wires the libraries to stdin/stdout/exit codes.
 
 ## License
 

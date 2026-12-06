@@ -39,7 +39,7 @@ impl RelativeDay {
 ///
 /// Pre-populated with sensible built-in aliases via [`Default`]; extend it
 /// with [`KeywordAliases::insert`] to add or override aliases (this is how
-/// user config file entries are layered on top — see [`crate::config`]).
+/// user config file entries are layered on top — see the `dcalc` crate's config module).
 #[derive(Debug, Clone)]
 pub struct KeywordAliases(HashMap<String, RelativeDay>);
 

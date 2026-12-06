@@ -1,22 +1,24 @@
-[package]
-name = "date_calculator"
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/dcalc"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/zachbanks/datekit"
 
-[dependencies]
+[workspace.dependencies]
+datekit-core = { path = "crates/core" }
 # Date/time types and calendar-aware arithmetic (adding months/years, etc.)
 chrono = { version = "0.4", features = ["clock"] }
 # Declarative CLI argument parsing with derive macros.
 clap = { version = "4", features = ["derive"] }
 # Terminal styling for CLI output; auto-disables on non-tty/NO_COLOR.
 owo-colors = { version = "4", features = ["supports-colors"] }
-# Deserializing the user config file.
+# Deserializing config files.
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
-
-[dev-dependencies]
 # End-to-end testing of the compiled binary (spawns the real executable).
 assert_cmd = "2"
 # Fluent assertions used alongside assert_cmd for output matching.
