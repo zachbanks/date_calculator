@@ -38,6 +38,12 @@ use datekit_core::duration::OutputFormat as DurationOutputFormat;
 /// with `next` for the same meaning explicitly, or `prev`/`previous`/
 /// `last` for the most recent past occurrence: `"wed"`, `"next fri"`,
 /// `"last tue 1500"`.
+///
+/// A time can carry a zone: an abbreviation (`9pm PST`, follows daylight
+/// saving), an IANA name (`9pm America/Los_Angeles`) or a UTC offset
+/// (`9pm UTC-8`). Zoned times are shown in the home zone ($TZ, else the
+/// system zone). A trailing `in <zone>` converts to that zone:
+/// `9pm PST in UTC`, `now in Asia/Tokyo`.
 #[derive(Parser, Debug)]
 #[command(
     name = "date_calculator",
@@ -68,6 +74,11 @@ EXAMPLES:
         date_calculator --time-format hour12 \"td @ 1pm\" \"td @ 3pm\"
         date_calculator today 12/10T1234    # ISO-style \"T\" separator
         date_calculator today 2025-12-01T12:23:23
+
+    Time zones:
+        date_calculator \"td @ 1800\" \"9pm PST\"
+        date_calculator 9pm PST in UTC
+        date_calculator now in Asia/Tokyo
 
     Output format:
         date_calculator --format short 2024-06-15 today

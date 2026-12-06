@@ -17,7 +17,8 @@ use std::io::Write;
 fn cmd() -> Command {
     let mut c = Command::cargo_bin("date_calculator").expect("binary should build");
     c.env_remove("DATE_CALCULATOR_CONFIG")
-        .env_remove("XDG_CONFIG_HOME");
+        .env_remove("XDG_CONFIG_HOME")
+        .env("TZ", "America/New_York");
     c
 }
 
@@ -541,4 +542,81 @@ fn offset_glued_to_a_date_with_no_spaces() {
         .assert()
         .success()
         .stdout(contains("End:   Wednesday, August 26, 2026"));
+}
+
+#[test]
+fn in_zone_converts_a_zoned_time() {
+    cmd()
+        .args(["--reference", "2026-07-08", "9pm PST in UTC"])
+        .assert()
+        .success()
+        .stdout(contains("From: Wednesday, July 08, 2026 21:00 PDT"))
+        .stdout(contains("To:   Thursday, July 09, 2026 04:00 UTC"));
+}
+
+#[test]
+fn in_zone_converts_now_from_the_home_zone_unquoted() {
+    // --reference anchors "now" at midnight in the home zone (TZ).
+    cmd()
+        .args(["--reference", "2026-07-08", "now", "in", "Asia/Tokyo"])
+        .assert()
+        .success()
+        .stdout(contains("From: Wednesday, July 08, 2026 00:00 EDT"))
+        .stdout(contains("To:   Wednesday, July 08, 2026 13:00 JST"));
+}
+
+#[test]
+fn zoned_end_is_measured_in_the_home_zone_and_shows_the_original() {
+    cmd()
+        .args(["--reference", "2026-07-08", "td @ 1800", "9pm PST"])
+        .assert()
+        .success()
+        .stdout(contains("End:   Thursday, July 09, 2026 00:00 (21:00 PDT)"))
+        .stdout(contains("6 hours"));
+}
+
+#[test]
+fn two_dates_with_in_zone_are_shown_in_that_zone() {
+    cmd()
+        .args(["--reference", "2026-07-08", "td @ 1800", "9pm PST in UTC"])
+        .assert()
+        .success()
+        .stdout(contains("Start: Wednesday, July 08, 2026 22:00 UTC"))
+        .stdout(contains("End:   Thursday, July 09, 2026 04:00 UTC"))
+        .stdout(contains("6 hours"));
+}
+
+#[test]
+fn unknown_zone_is_an_error() {
+    cmd()
+        .args(["--reference", "2026-07-08", "9pm XST"])
+        .assert()
+        .failure()
+        .stderr(contains("unknown time zone \"XST\""));
+}
+
+#[test]
+fn zone_without_time_is_an_error() {
+    cmd()
+        .args(["--reference", "2026-07-08", "12/25 PST"])
+        .assert()
+        .failure()
+        .stderr(contains("needs a time of day"));
+}
+
+#[test]
+fn config_zone_override_is_honored() {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    writeln!(file, "[zones]\nCST = \"Asia/Shanghai\"").unwrap();
+    cmd()
+        .args([
+            "--config",
+            file.path().to_str().unwrap(),
+            "--reference",
+            "2026-07-08",
+            "9am CST in UTC",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("To:   Wednesday, July 08, 2026 01:00 UTC"));
 }

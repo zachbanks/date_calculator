@@ -1,8 +1,7 @@
 //! Splitting a list of unquoted CLI word tokens into a `(START, END)`
 //! pair of expression strings.
 
-use super::aliases::KeywordAliases;
-use super::parse_date_expr_with_aliases;
+use super::{ParseContext, parse_expr};
 use chrono::NaiveDateTime;
 
 /// Splits a list of unquoted CLI word tokens into a `(START, END)` pair of
@@ -13,7 +12,7 @@ use chrono::NaiveDateTime;
 ///
 /// Tries every possible split point, closest to the middle first, and
 /// picks the first one where *both* halves actually parse as valid
-/// expressions via [`parse_date_expr_with_aliases`] — rather than blindly
+/// expressions via [`super::parse_expr`] — rather than blindly
 /// bisecting the token count, which breaks as soon as one side needs a
 /// different number of words than the other (`"today"` is 1 word,
 /// `"last tue 1500"` is 3). Falls back to an even split if no split
@@ -26,7 +25,7 @@ use chrono::NaiveDateTime;
 pub fn choose_split(
     tokens: &[String],
     reference: NaiveDateTime,
-    aliases: &KeywordAliases,
+    ctx: &ParseContext,
 ) -> (String, String) {
     if let [only] = tokens {
         return ("today".to_string(), only.clone());
@@ -40,9 +39,7 @@ pub fn choose_split(
     for split in split_points {
         let start = tokens[..split].join(" ");
         let end = tokens[split..].join(" ");
-        if parse_date_expr_with_aliases(&start, reference, aliases).is_ok()
-            && parse_date_expr_with_aliases(&end, reference, aliases).is_ok()
-        {
+        if parse_expr(&start, reference, ctx).is_ok() && parse_expr(&end, reference, ctx).is_ok() {
             return (start, end);
         }
     }
@@ -68,35 +65,27 @@ mod tests {
 
     #[test]
     fn single_token_defaults_start_to_today() {
-        let aliases = KeywordAliases::default();
+        let ctx = ParseContext::default();
         assert_eq!(
-            choose_split(&tokens(&["2028-04-01"]), reference(), &aliases),
+            choose_split(&tokens(&["2028-04-01"]), reference(), &ctx),
             ("today".to_string(), "2028-04-01".to_string())
         );
     }
 
     #[test]
     fn two_tokens_is_start_then_end() {
-        let aliases = KeywordAliases::default();
+        let ctx = ParseContext::default();
         assert_eq!(
-            choose_split(
-                &tokens(&["2026-01-01", "2028-04-01"]),
-                reference(),
-                &aliases
-            ),
+            choose_split(&tokens(&["2026-01-01", "2028-04-01"]), reference(), &ctx),
             ("2026-01-01".to_string(), "2028-04-01".to_string())
         );
     }
 
     #[test]
     fn prefers_balanced_valid_split_date_time_date_time() {
-        let aliases = KeywordAliases::default();
+        let ctx = ParseContext::default();
         assert_eq!(
-            choose_split(
-                &tokens(&["yd", "1600", "td", "2300"]),
-                reference(),
-                &aliases
-            ),
+            choose_split(&tokens(&["yd", "1600", "td", "2300"]), reference(), &ctx),
             ("yd 1600".to_string(), "td 2300".to_string())
         );
     }
@@ -106,12 +95,12 @@ mod tests {
         // The exact reported bug: even 2-2 split ("today last" / "tue
         // 1500") is invalid on both sides; only 1-3 ("today" /
         // "last tue 1500") validates.
-        let aliases = KeywordAliases::default();
+        let ctx = ParseContext::default();
         assert_eq!(
             choose_split(
                 &tokens(&["today", "last", "tue", "1500"]),
                 reference(),
-                &aliases
+                &ctx
             ),
             ("today".to_string(), "last tue 1500".to_string())
         );
@@ -119,9 +108,9 @@ mod tests {
 
     #[test]
     fn odd_three_tokens_gives_extra_word_to_end() {
-        let aliases = KeywordAliases::default();
+        let ctx = ParseContext::default();
         assert_eq!(
-            choose_split(&tokens(&["yd", "td", "2300"]), reference(), &aliases),
+            choose_split(&tokens(&["yd", "td", "2300"]), reference(), &ctx),
             ("yd".to_string(), "td 2300".to_string())
         );
     }
@@ -131,11 +120,11 @@ mod tests {
         // Neither side of any split is a valid expression here; falls
         // back to a plain even split so the caller still gets a
         // deterministic (if ultimately erroring) pair to report on.
-        let aliases = KeywordAliases::default();
+        let ctx = ParseContext::default();
         let (start, end) = choose_split(
             &tokens(&["not", "a", "date", "at", "all"]),
             reference(),
-            &aliases,
+            &ctx,
         );
         assert_eq!(start, "not a");
         assert_eq!(end, "date at all");
