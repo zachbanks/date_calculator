@@ -318,6 +318,13 @@ The HA token travels as a bearer header. With the default `http://`
 address it is not encrypted, so keep HA and the server on the same
 trusted network, or use an `https://` address.
 
+`countdown backup -` writes an online copy of `COUNTDOWN_DB` to stdout
+and exits. It is safe while the server runs.
+
+The container image, the homelab stack (tailnet-only, with a Tailscale
+sidecar) and the nightly backup are in
+[`deploy/homelab/`](deploy/homelab/README.md).
+
 Alerts:
 
 - **Home Assistant:** a tap opens the entry. The entry's first URL is

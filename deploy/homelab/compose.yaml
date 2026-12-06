@@ -1,0 +1,61 @@
+# countdown on the homelab: tailnet-only at
+# https://countdown.anteater-loggerhead.ts.net. No host port.
+# Source: github.com/zachbanks/datekit (deploy/homelab/README.md).
+#
+# Secrets come from .env next to this file (never committed). The app gets
+# an explicit allowlist below, never the whole .env, so TS_AUTHKEY stays
+# with the sidecar.
+name: countdown
+
+services:
+  tailscale:
+    image: tailscale/tailscale:${TS_VERSION:-v1.104.7}
+    hostname: countdown
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      # Logged in once: skip containerboot's own `tailscale up`.
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: countdown
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    volumes:
+      - ts-state:/var/lib/tailscale
+      - ./serve.json:/config/serve.json:ro
+
+  app:
+    image: ghcr.io/zachbanks/countdown:${COUNTDOWN_TAG:-latest}
+    restart: unless-stopped
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+    environment:
+      TZ: America/New_York
+      # Listen only where `tailscale serve` proxies to. Direct tailnet
+      # connections to :8787 are forwarded to 127.0.0.1 and refused.
+      COUNTDOWN_ADDR: 127.0.0.2:8787
+      COUNTDOWN_DB: /data/countdown.db
+      COUNTDOWN_PUBLIC_URL: https://countdown.anteater-loggerhead.ts.net
+      COUNTDOWN_API_TOKEN: ${COUNTDOWN_API_TOKEN:?set COUNTDOWN_API_TOKEN in .env}
+      COUNTDOWN_HA_TOKEN: ${COUNTDOWN_HA_TOKEN:-}
+      COUNTDOWN_HA_URL: ${COUNTDOWN_HA_URL:-http://homeassistant.internal}
+      COUNTDOWN_HA_SERVICE: ${COUNTDOWN_HA_SERVICE:-notify.mobile_app_zach_iphone}
+      COUNTDOWN_PUSHOVER_TOKEN: ${COUNTDOWN_PUSHOVER_TOKEN:-}
+      COUNTDOWN_PUSHOVER_USER: ${COUNTDOWN_PUSHOVER_USER:-}
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:
+  # Created before the first start, so the node can be logged in from a
+  # throwaway container (see README.md).
+  ts-state:
+    external: true
+    name: countdown_ts-state
