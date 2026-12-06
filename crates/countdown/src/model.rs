@@ -182,16 +182,13 @@ impl AlertStatus {
         }
     }
 
-    /// History: kept when an entry's alerts are re-computed.
+    /// Kept through edits: the alert already went out, was missed, or
+    /// gave up.
     pub fn is_history(self) -> bool {
         matches!(
             self,
-            AlertStatus::Sent | AlertStatus::LateSent | AlertStatus::Missed
+            AlertStatus::Sent | AlertStatus::LateSent | AlertStatus::Missed | AlertStatus::Failed
         )
-    }
-
-    pub fn is_sent(self) -> bool {
-        matches!(self, AlertStatus::Sent | AlertStatus::LateSent)
     }
 }
 

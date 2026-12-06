@@ -53,14 +53,48 @@ pub fn initial_status(fire_at: DateTime<Utc>, now: DateTime<Utc>) -> AlertStatus
     }
 }
 
-/// Brings an active entry's stored alerts in line with its plan.
+impl Planned {
+    /// A new, unsaved alert for `entry`'s current occurrence.
+    pub fn to_alert(&self, entry: &Entry, now: DateTime<Utc>) -> Alert {
+        Alert {
+            id: 0,
+            entry_id: entry.id,
+            occurrence: entry.occurrence,
+            offset: self.offset,
+            channel: self.channel,
+            fire_at: self.fire_at,
+            status: initial_status(self.fire_at, now),
+            attempts: 0,
+            next_try_at: None,
+            late: false,
+            last_error: None,
+            sent_at: None,
+        }
+    }
+
+    fn matches(&self, a: &Alert) -> bool {
+        a.offset == self.offset && a.channel == self.channel && a.fire_at == self.fire_at
+    }
+}
+
+/// Whether `sync_alerts` keeps an existing alert whatever the plan says:
+/// history, and a retry still in flight when its entry finished.
+fn keep_always(alert: &Alert, entry: &Entry) -> bool {
+    alert.status.is_history()
+        || (entry.state == EntryState::Done
+            && alert.status == AlertStatus::Pending
+            && alert.attempts > 0)
+}
+
+/// Brings an entry's stored alerts in line with its plan.
 ///
-/// - Sent and missed alerts are history and always kept.
+/// - History (sent, missed, failed) is always kept, and so is a retry in
+///   flight when the entry moved to Done.
 /// - Alerts that still match the plan exactly are kept as they are, so a
-///   retrying or failed alert isn't reset by an unrelated edit.
+///   retrying alert isn't reset by an unrelated edit.
 /// - Everything else for the current occurrence is replaced. A new alert
 ///   whose fire time has passed is skipped, never fired, and isn't added
-///   at all when the same offset and channel was already sent.
+///   at all when the same offset and channel is already history.
 pub fn sync_alerts(
     store: &Store,
     entry: &Entry,
@@ -68,54 +102,34 @@ pub fn sync_alerts(
     settings: &Settings,
     now: DateTime<Utc>,
 ) -> StoreResult<()> {
-    let existing: Vec<Alert> = store
-        .alerts_for(entry.id)?
-        .into_iter()
-        .filter(|a| a.occurrence == entry.occurrence)
-        .collect();
     let planned = if entry.state == EntryState::Active {
         plan(entry, effective, settings)
     } else {
         Vec::new()
     };
-
-    let matches = |a: &Alert, p: &Planned| {
-        a.offset == p.offset && a.channel == p.channel && a.fire_at == p.fire_at
-    };
     let mut kept = Vec::new();
-    for alert in existing {
-        if alert.status.is_history() || planned.iter().any(|p| matches(&alert, p)) {
+    for alert in store.alerts_for(entry.id)? {
+        if alert.occurrence != entry.occurrence {
+            continue;
+        }
+        if keep_always(&alert, entry) || planned.iter().any(|p| p.matches(&alert)) {
             kept.push(alert);
         } else {
             store.delete_alert(alert.id)?;
         }
     }
-
     for p in planned {
-        if kept.iter().any(|a| matches(a, &p)) {
-            continue;
+        let alert = p.to_alert(entry, now);
+        let duplicate = kept.iter().any(|a| {
+            p.matches(a)
+                || (alert.status == AlertStatus::Skipped
+                    && a.status.is_history()
+                    && a.offset == p.offset
+                    && a.channel == p.channel)
+        });
+        if !duplicate {
+            store.insert_alert(&alert)?;
         }
-        let status = initial_status(p.fire_at, now);
-        let already_sent = kept
-            .iter()
-            .any(|a| a.offset == p.offset && a.channel == p.channel && a.status.is_history());
-        if status == AlertStatus::Skipped && already_sent {
-            continue;
-        }
-        store.insert_alert(&Alert {
-            id: 0,
-            entry_id: entry.id,
-            occurrence: entry.occurrence,
-            offset: p.offset,
-            channel: p.channel,
-            fire_at: p.fire_at,
-            status,
-            attempts: 0,
-            next_try_at: None,
-            late: false,
-            last_error: None,
-            sent_at: None,
-        })?;
     }
     Ok(())
 }
@@ -230,27 +244,55 @@ pub fn record_outcome(alert: &mut Alert, outcome: SendOutcome, now: DateTime<Utc
     }
 }
 
-/// Rolls finished occurrences: yearly entries move to the next one with
-/// fresh alerts, one-time entries move to Done.
-pub fn roll_finished(
+/// An entry's effective settings: its own overrides, then its template,
+/// or the current default template when it has none.
+pub fn effective(store: &Store, entry: &Entry, settings: &Settings) -> StoreResult<Effective> {
+    let template = match entry.template_id {
+        Some(id) => store.template(id)?,
+        None => store.default_template()?,
+    };
+    Ok(Effective::resolve(entry, template.as_ref(), settings))
+}
+
+/// Saves `entry` after a change and brings its alerts in line. An
+/// active entry whose occurrence is over moves to its next year when it
+/// repeats, or to Done when it doesn't. Sets `entry.id` on insert.
+pub fn refresh(
     store: &Store,
+    entry: &mut Entry,
     settings: &Settings,
     now: DateTime<Utc>,
-    effective: impl Fn(&Entry) -> StoreResult<Effective>,
 ) -> StoreResult<()> {
-    for mut entry in store.entries(EntryState::Active)? {
-        if occurrence_end(&entry.target(), settings.home_zone) > now {
-            continue;
-        }
-        let eff = effective(&entry)?;
+    let eff = effective(store, entry, settings)?;
+    if entry.state == EntryState::Active {
         if eff.repeats_yearly {
-            advance_occurrence(&mut entry, settings, now);
-        } else {
+            advance_occurrence(entry, settings, now);
+        } else if occurrence_end(&entry.target(), settings.home_zone) <= now {
             entry.state = EntryState::Done;
         }
-        entry.updated_at = now;
-        store.save_entry(&entry)?;
-        sync_alerts(store, &entry, &eff, settings, now)?;
+    }
+    entry.id = store.save_entry(entry)?;
+    sync_alerts(store, entry, &eff, settings, now)
+}
+
+/// Refreshes every active entry, after a change that can affect any of
+/// them (settings, or a template that may be the default).
+pub fn refresh_all(store: &Store, now: DateTime<Utc>) -> StoreResult<()> {
+    let settings = store.settings()?;
+    for mut entry in store.entries(EntryState::Active)? {
+        refresh(store, &mut entry, &settings, now)?;
+    }
+    Ok(())
+}
+
+/// Rolls finished occurrences: yearly entries move to the next one with
+/// fresh alerts, one-time entries move to Done.
+pub fn roll_finished(store: &Store, settings: &Settings, now: DateTime<Utc>) -> StoreResult<()> {
+    for mut entry in store.entries(EntryState::Active)? {
+        if occurrence_end(&entry.target(), settings.home_zone) <= now {
+            entry.updated_at = now;
+            refresh(store, &mut entry, settings, now)?;
+        }
     }
     Ok(())
 }

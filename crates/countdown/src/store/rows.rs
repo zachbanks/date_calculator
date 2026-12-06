@@ -1,0 +1,217 @@
+//! Row types: how each table's columns map to model values, and the
+//! text formats times are stored in.
+
+use super::{StoreError, StoreResult};
+use crate::model::{
+    Alert, AlertStatus, Channel, Entry, EntryState, Priority, Template, parse_channels,
+};
+use chrono::{DateTime, NaiveDateTime, Utc};
+use datekit_core::alert::{AlertOffset, parse_offsets};
+use rusqlite::Row;
+
+const UTC_FORMAT: &str = "%Y-%m-%dT%H:%M:%SZ";
+const LOCAL_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
+
+/// A UTC time as stored: text that sorts by time.
+pub fn ts(t: DateTime<Utc>) -> String {
+    t.format(UTC_FORMAT).to_string()
+}
+
+pub fn parse_ts(s: &str) -> StoreResult<DateTime<Utc>> {
+    NaiveDateTime::parse_from_str(s, UTC_FORMAT)
+        .map(|t| t.and_utc())
+        .map_err(|_| StoreError::Corrupt(format!("timestamp {s}")))
+}
+
+pub fn opt_ts(s: Option<String>) -> StoreResult<Option<DateTime<Utc>>> {
+    s.as_deref().map(parse_ts).transpose()
+}
+
+/// A wall-clock time as stored.
+pub fn local_text(t: NaiveDateTime) -> String {
+    t.format(LOCAL_FORMAT).to_string()
+}
+
+pub fn corrupt<T, E: std::fmt::Display>(r: Result<T, E>) -> StoreResult<T> {
+    r.map_err(|e| StoreError::Corrupt(e.to_string()))
+}
+
+pub struct RawTemplate {
+    id: i64,
+    name: String,
+    offsets: String,
+    channels: Option<String>,
+    color: Option<String>,
+    priority: String,
+    repeats_yearly: bool,
+    is_default: bool,
+}
+
+impl RawTemplate {
+    pub const COLS: &str =
+        "id, name, offsets, channels, color, priority, repeats_yearly, is_default";
+
+    pub fn from_row(r: &Row) -> rusqlite::Result<RawTemplate> {
+        Ok(RawTemplate {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            offsets: r.get(2)?,
+            channels: r.get(3)?,
+            color: r.get(4)?,
+            priority: r.get(5)?,
+            repeats_yearly: r.get(6)?,
+            is_default: r.get(7)?,
+        })
+    }
+
+    pub fn parse(self) -> StoreResult<Template> {
+        Ok(Template {
+            id: self.id,
+            name: self.name,
+            offsets: corrupt(parse_offsets(&self.offsets))?,
+            channels: corrupt(self.channels.as_deref().map(parse_channels).transpose())?,
+            color: self.color,
+            priority: corrupt(self.priority.parse())?,
+            repeats_yearly: self.repeats_yearly,
+            is_default: self.is_default,
+        })
+    }
+}
+
+pub struct RawEntry {
+    id: i64,
+    title: String,
+    date_text: String,
+    target_local: String,
+    has_time: bool,
+    zone: Option<String>,
+    note: String,
+    urls: String,
+    template_id: Option<i64>,
+    color: Option<String>,
+    offsets: Option<String>,
+    channels: Option<String>,
+    priority: Option<String>,
+    repeats_yearly: Option<bool>,
+    occurrence: u32,
+    state: String,
+    created_at: String,
+    updated_at: String,
+    trashed_at: Option<String>,
+}
+
+impl RawEntry {
+    pub const COLS: &str = "id, title, date_text, target_local, has_time, zone, note, urls,
+        template_id, color, offsets, channels, priority, repeats_yearly, occurrence, state,
+        created_at, updated_at, trashed_at";
+
+    pub fn from_row(r: &Row) -> rusqlite::Result<RawEntry> {
+        Ok(RawEntry {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            date_text: r.get(2)?,
+            target_local: r.get(3)?,
+            has_time: r.get(4)?,
+            zone: r.get(5)?,
+            note: r.get(6)?,
+            urls: r.get(7)?,
+            template_id: r.get(8)?,
+            color: r.get(9)?,
+            offsets: r.get(10)?,
+            channels: r.get(11)?,
+            priority: r.get(12)?,
+            repeats_yearly: r.get(13)?,
+            occurrence: r.get(14)?,
+            state: r.get(15)?,
+            created_at: r.get(16)?,
+            updated_at: r.get(17)?,
+            trashed_at: r.get(18)?,
+        })
+    }
+
+    pub fn parse(self) -> StoreResult<Entry> {
+        Ok(Entry {
+            id: self.id,
+            title: self.title,
+            date_text: self.date_text,
+            target_local: corrupt(NaiveDateTime::parse_from_str(
+                &self.target_local,
+                LOCAL_FORMAT,
+            ))?,
+            has_time: self.has_time,
+            zone: self.zone,
+            note: self.note,
+            urls: corrupt(serde_json::from_str(&self.urls))?,
+            template_id: self.template_id,
+            color: self.color,
+            offsets: corrupt(self.offsets.as_deref().map(parse_offsets).transpose())?,
+            channels: corrupt(self.channels.as_deref().map(parse_channels).transpose())?,
+            priority: corrupt(
+                self.priority
+                    .as_deref()
+                    .map(str::parse::<Priority>)
+                    .transpose(),
+            )?,
+            repeats_yearly: self.repeats_yearly,
+            occurrence: self.occurrence,
+            state: corrupt(self.state.parse::<EntryState>())?,
+            created_at: parse_ts(&self.created_at)?,
+            updated_at: parse_ts(&self.updated_at)?,
+            trashed_at: opt_ts(self.trashed_at)?,
+        })
+    }
+}
+
+pub struct RawAlert {
+    id: i64,
+    entry_id: i64,
+    occurrence: u32,
+    offset: String,
+    channel: String,
+    fire_at: String,
+    status: String,
+    attempts: u32,
+    next_try_at: Option<String>,
+    late: bool,
+    last_error: Option<String>,
+    sent_at: Option<String>,
+}
+
+impl RawAlert {
+    pub const COLS: &str = "id, entry_id, occurrence, offset_text, channel, fire_at, status,
+        attempts, next_try_at, late, last_error, sent_at";
+
+    pub fn from_row(r: &Row) -> rusqlite::Result<RawAlert> {
+        Ok(RawAlert {
+            id: r.get(0)?,
+            entry_id: r.get(1)?,
+            occurrence: r.get(2)?,
+            offset: r.get(3)?,
+            channel: r.get(4)?,
+            fire_at: r.get(5)?,
+            status: r.get(6)?,
+            attempts: r.get(7)?,
+            next_try_at: r.get(8)?,
+            late: r.get(9)?,
+            last_error: r.get(10)?,
+            sent_at: r.get(11)?,
+        })
+    }
+
+    pub fn parse(self) -> StoreResult<Alert> {
+        Ok(Alert {
+            id: self.id,
+            entry_id: self.entry_id,
+            occurrence: self.occurrence,
+            offset: corrupt(self.offset.parse::<AlertOffset>())?,
+            channel: corrupt(self.channel.parse::<Channel>())?,
+            fire_at: parse_ts(&self.fire_at)?,
+            status: corrupt(self.status.parse::<AlertStatus>())?,
+            attempts: self.attempts,
+            next_try_at: opt_ts(self.next_try_at)?,
+            late: self.late,
+            last_error: self.last_error,
+            sent_at: opt_ts(self.sent_at)?,
+        })
+    }
+}

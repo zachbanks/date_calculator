@@ -1,5 +1,5 @@
 //! What the user sees for an entry: the countdown, dates in the home
-//! zone, alerts. Shared by the JSON API, the web pages and dcalc list.
+//! zone, alerts. Used by the JSON API.
 
 use crate::model::{Alert, AlertStatus, Channel, Effective, Entry, EntryState, Settings};
 use chrono::{DateTime, Duration, NaiveDateTime, Utc};

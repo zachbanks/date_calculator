@@ -345,8 +345,12 @@ All endpoints need `Authorization: Bearer <token>`. Errors are
 
 Alerts sent more than 5 minutes late are tagged "(late)". Alerts more
 than 24 hours old (for example, after downtime) are marked missed and
-not sent. Failed sends retry with backoff for an hour. Trash is purged
-after 30 days.
+not sent. Failed sends retry with backoff for an hour, even after the
+entry is done. Trash is purged after 30 days.
+
+An entry without a template follows the current default template, so
+changing the default changes its alerts. Deleting a template moves its
+entries to the default.
 
 ## Building
 
