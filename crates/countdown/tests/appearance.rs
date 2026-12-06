@@ -75,7 +75,6 @@ async fn ibm_plex_is_served_from_the_app() {
         css.body.contains("font-family: \"IBM Plex Mono\""),
         "mono is declared"
     );
-    assert!(!css.body.contains("Inter"), "Inter is gone");
 }
 
 #[tokio::test]
@@ -119,4 +118,73 @@ async fn the_clock_style_is_a_setting_not_a_button_on_the_board() {
 
     let res = h.form("/settings/clock", &[("hours", "13")]).await;
     assert_eq!(res.status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn the_ui_font_is_a_setting() {
+    let h = Harness::new();
+    let html = h.html("/settings").await;
+    assert!(html.contains(r#"action="/settings/font""#), "{html}");
+    for (id, name) in [
+        ("plex", "IBM Plex"),
+        ("system", "System"),
+        ("inter", "Inter"),
+        ("geist", "Geist"),
+    ] {
+        assert!(
+            html.contains(&format!(r#"name="font" value="{id}""#)),
+            "{id}: {html}"
+        );
+        assert!(html.contains(name), "{name}");
+    }
+    assert!(
+        html.contains(r#"value="plex" aria-pressed="true""#),
+        "Plex is the default: {html}"
+    );
+    let css = h.get_raw("/theme.css").await.body;
+    assert!(!css.contains("--sans"), "the default adds nothing: {css}");
+
+    let res = h.form("/settings/font", &[("font", "geist")]).await;
+    assert_eq!(
+        res.location.as_deref(),
+        Some("/settings#appearance"),
+        "{}",
+        res.body
+    );
+    let css = h.get_raw("/theme.css").await.body;
+    assert!(css.contains(r#"--sans: "Geist""#), "{css}");
+    assert!(css.contains(r#"--mono: "Geist Mono""#), "{css}");
+    assert!(
+        h.html("/settings")
+            .await
+            .contains(r#"value="geist" aria-pressed="true""#)
+    );
+
+    let res = h.form("/settings/font", &[("font", "comic-sans")]).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn every_font_choice_has_its_files() {
+    let h = Harness::new();
+    let css = h.get_raw("/assets/style.css").await.body;
+    for url in css
+        .split("url(\"")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
+    {
+        assert_eq!(h.get_raw(url).await.status, StatusCode::OK, "{url}");
+    }
+    for family in [
+        "Inter",
+        "Geist",
+        "Geist Mono",
+        "JetBrains Mono",
+        "Atkinson Hyperlegible Next",
+    ] {
+        assert!(
+            css.contains(&format!("font-family: \"{family}\"")),
+            "{family}"
+        );
+    }
 }

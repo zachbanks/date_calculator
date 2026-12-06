@@ -17,29 +17,26 @@ const ICON_SVG: &str = include_str!("../../assets/icon.svg");
 const FAVICON_SVG: &str = include_str!("../../assets/favicon.svg");
 /// `icon.svg` rendered at 180 px with square corners (iOS rounds them).
 const TOUCH_ICON: &[u8] = include_bytes!("../../assets/apple-touch-icon.png");
-/// IBM Plex Sans (variable weight) and Plex Mono, Latin only (SIL Open
-/// Font License; see `assets/fonts`), by the name style.css uses.
-const FONTS: [(&str, &[u8]); 5] = [
-    (
-        "IBMPlexSans-Variable.woff2",
-        include_bytes!("../../assets/fonts/IBMPlexSans-Variable.woff2"),
-    ),
-    (
-        "IBMPlexMono-400.woff2",
-        include_bytes!("../../assets/fonts/IBMPlexMono-400.woff2"),
-    ),
-    (
-        "IBMPlexMono-500.woff2",
-        include_bytes!("../../assets/fonts/IBMPlexMono-500.woff2"),
-    ),
-    (
-        "IBMPlexMono-600.woff2",
-        include_bytes!("../../assets/fonts/IBMPlexMono-600.woff2"),
-    ),
-    (
-        "IBMPlexMono-700.woff2",
-        include_bytes!("../../assets/fonts/IBMPlexMono-700.woff2"),
-    ),
+/// Every font the UI font choices use, Latin only (SIL Open Font
+/// License; see `assets/fonts`), by the name style.css uses.
+macro_rules! fonts {
+    ($($name:literal),* $(,)?) => {
+        [$(($name, include_bytes!(concat!("../../assets/fonts/", $name)) as &[u8])),*]
+    };
+}
+
+const FONTS: [(&str, &[u8]); 11] = fonts![
+    "IBMPlexSans-Variable.woff2",
+    "IBMPlexMono-400.woff2",
+    "IBMPlexMono-500.woff2",
+    "IBMPlexMono-600.woff2",
+    "IBMPlexMono-700.woff2",
+    "Inter-Variable.woff2",
+    "Geist-Variable.woff2",
+    "GeistMono-Variable.woff2",
+    "JetBrainsMono-Variable.woff2",
+    "AtkinsonHyperlegibleNext-Variable.woff2",
+    "AtkinsonHyperlegibleMono-Variable.woff2",
 ];
 
 /// One hash over every asset: 12 hex digits of 64-bit FNV-1a.

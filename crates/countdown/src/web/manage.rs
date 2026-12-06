@@ -202,7 +202,7 @@ pub fn settings_markup(
         None => (&saved, None),
     };
     let sections = html! {
-        (super::theme::section(&app.theme()?, app.clock_12h()?))
+        (super::theme::section(&app.theme()?, &app.font()?, app.clock_12h()?))
         (notify::section(&app.notify_view()?, notify_error))
         (super::groups::section(&app.group_counts()?, None))
         (super::calendar::section(&app.config.public_url, &app.calendar_token()?))

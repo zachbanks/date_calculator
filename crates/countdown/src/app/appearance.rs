@@ -5,6 +5,9 @@ use super::{App, AppError, AppResult};
 
 const THEME_KEY: &str = "theme";
 const CLOCK_KEY: &str = "clock.hours";
+const FONT_KEY: &str = "font";
+/// The UI font before one is chosen.
+pub const DEFAULT_FONT: &str = "plex";
 /// The theme before one is chosen: light or dark, as the system says.
 pub const SYSTEM_THEME: &str = "system";
 
@@ -39,5 +42,22 @@ impl App {
         }
         let value = (id != SYSTEM_THEME).then_some(id);
         Ok(self.db().set_setting(THEME_KEY, value)?)
+    }
+
+    /// The chosen UI font's id (IBM Plex by default).
+    pub fn font(&self) -> AppResult<String> {
+        Ok(self
+            .db()
+            .setting(FONT_KEY)?
+            .unwrap_or_else(|| DEFAULT_FONT.to_string()))
+    }
+
+    /// Saves the UI font. `known` is every valid font id.
+    pub fn set_font(&self, id: &str, known: &[&str]) -> AppResult<()> {
+        if !known.contains(&id) {
+            return Err(AppError::invalid(format!("unknown font \"{id}\"")));
+        }
+        let value = (id != DEFAULT_FONT).then_some(id);
+        Ok(self.db().set_setting(FONT_KEY, value)?)
     }
 }
