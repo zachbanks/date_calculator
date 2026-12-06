@@ -2,10 +2,10 @@
 
 use super::layout::{
     alert_list_text, blank_none, breakdown, channel_list, channels_field, choice, error_line,
-    offsets_help, page, parse_yes_no, status_chip, text_field, title_case, when, yes_no,
+    offsets_help, page, repeat_field, status_chip, text_field, title_case, when,
 };
 use super::{AppState, WebResult, rerender};
-use crate::app::{EntryInput, TemplateView};
+use crate::app::{App, AppResult, EntryInput, TemplateView};
 use crate::model::EntryState;
 use crate::view::EntryView;
 use axum::extract::{Form, Path, State};
@@ -29,8 +29,10 @@ pub struct EntryForm {
     /// "ha,pushover"; blank follows the template; "none" sends nothing.
     channels: Option<String>,
     priority: Option<String>,
-    /// "", "yes" or "no".
-    repeats: Option<String>,
+    /// "" follows the template; "never" or a repeat ("2w").
+    repeat: Option<String>,
+    /// Blank is ungrouped.
+    group: Option<String>,
 }
 
 impl EntryForm {
@@ -48,9 +50,10 @@ impl EntryForm {
             offsets: overrides.offsets.then(|| alert_list_text(&entry.offsets)),
             channels: overrides.channels.then(|| channel_list(&entry.channels)),
             priority: overrides.priority.then(|| entry.priority.to_string()),
-            repeats: overrides
-                .repeats_yearly
-                .then(|| yes_no(entry.repeats_yearly).to_string()),
+            repeat: overrides
+                .repeat
+                .then(|| entry.repeat.clone().unwrap_or_else(|| "never".into())),
+            group: Some(entry.group.clone().unwrap_or_default()),
         }
     }
 
@@ -69,7 +72,9 @@ impl EntryForm {
             offsets: inherit(self.offsets),
             channels: self.channels.map(|text| channels_field(&text)),
             priority: inherit(self.priority),
-            repeats_yearly: self.repeats.map(|text| parse_yes_no(&text)),
+            repeat: self.repeat.map(|text| blank_none(&text)),
+            repeats_yearly: None,
+            group: self.group.map(Some),
         }
     }
 }
@@ -77,11 +82,11 @@ impl EntryForm {
 /// The entry page.
 pub async fn show(State(app): State<AppState>, Path(id): Path<i64>) -> WebResult {
     let entry = app.entry(id)?;
-    let templates = app.templates()?;
+    let choices = Choices::load(&app)?;
     Ok(entry_page(
         &entry,
         &EntryForm::from_view(&entry),
-        &templates,
+        &choices,
         None,
     ))
 }
@@ -99,7 +104,12 @@ pub async fn update(
         Ok(_) => Redirect::to(&format!("/entries/{id}")).into_response(),
         Err(err) => rerender(err, |message| {
             let entry = app.entry(id)?;
-            Ok(entry_page(&entry, &form, &app.templates()?, Some(message)))
+            Ok(entry_page(
+                &entry,
+                &form,
+                &Choices::load(&app)?,
+                Some(message),
+            ))
         }),
     }
 }
@@ -130,10 +140,25 @@ pub async fn set_state(
     .map_err(Into::into)
 }
 
+/// What the edit form offers to pick from.
+struct Choices {
+    templates: Vec<TemplateView>,
+    groups: Vec<String>,
+}
+
+impl Choices {
+    fn load(app: &App) -> AppResult<Choices> {
+        Ok(Choices {
+            templates: app.templates()?,
+            groups: app.group_names()?,
+        })
+    }
+}
+
 fn entry_page(
     entry: &EntryView,
     form: &EntryForm,
-    templates: &[TemplateView],
+    choices: &Choices,
     error: Option<&str>,
 ) -> Markup {
     page(
@@ -149,7 +174,7 @@ fn entry_page(
                 section.panel #edit {
                     h2 { "Edit" }
                     (error_line(error))
-                    (edit_form(entry, form, templates))
+                    (edit_form(entry, form, choices))
                 }
             }
         },
@@ -200,7 +225,7 @@ fn alerts(entry: &EntryView) -> Markup {
     }
 }
 
-fn edit_form(entry: &EntryView, form: &EntryForm, templates: &[TemplateView]) -> Markup {
+fn edit_form(entry: &EntryView, form: &EntryForm, choices: &Choices) -> Markup {
     let value = |v: &Option<String>| v.clone().unwrap_or_default();
     let inherited_offsets = format!("From Template: {}", alert_list_text(&entry.offsets));
     let inherited_channels = format!("From Template: {}", channel_list(&entry.channels));
@@ -208,10 +233,11 @@ fn edit_form(entry: &EntryView, form: &EntryForm, templates: &[TemplateView]) ->
         form.stack method="post" action={ "/entries/" (entry.id) } {
             (text_field("Title", "title", &value(&form.title), ""))
             (text_field("Date", "date", &value(&form.date), "12/25, next fri 9am, +30d"))
+            (group_field(&value(&form.group), &choices.groups))
             label { "Note" textarea name="note" rows="3" { (value(&form.note)) } }
             label { "Links (One per Line)" textarea name="urls" rows="2" { (value(&form.urls)) } }
             div.two {
-                (template_choice(form.template.as_deref(), templates))
+                (template_choice(form.template.as_deref(), &choices.templates))
                 (text_field("Color", "color", &value(&form.color), "#e0a526"))
             }
             (text_field("Alerts", "offsets", &value(&form.offsets), &inherited_offsets))
@@ -221,11 +247,22 @@ fn edit_form(entry: &EntryView, form: &EntryForm, templates: &[TemplateView]) ->
             div.two {
                 (choice("priority", "Priority", &value(&form.priority),
                     &[("", "From Template"), ("normal", "Normal"), ("high", "High")]))
-                (choice("repeats", "Repeat Yearly", &value(&form.repeats),
-                    &[("", "From Template"), ("yes", "Yes"), ("no", "No")]))
             }
+            (repeat_field(&value(&form.repeat), "Blank Follows the Template"))
             button type="submit" { "Save" kbd { "⌘↵" } }
         }
+    }
+}
+
+/// The group name, with the names in use as suggestions.
+fn group_field(value: &str, names: &[String]) -> Markup {
+    html! {
+        label {
+            "Group"
+            input type="text" name="group" value=(value) placeholder="None"
+                list="group-names" autocomplete="off" maxlength="40";
+        }
+        datalist #group-names { @for name in names { option value=(name) {} } }
     }
 }
 

@@ -47,16 +47,18 @@ export function moveSelected(delta: number): void {
   if (!sibling) return;
   grid.insertBefore(card, delta < 0 ? sibling : sibling.nextElementSibling);
   card.scrollIntoView({ block: "nearest" });
-  void saveOrder(grid);
+  void saveOrder();
 }
 
-async function saveOrder(grid: HTMLElement): Promise<void> {
-  const ids = $$(".card", grid)
+/**
+ * Saves the order of every sortable card on the board, grid by grid.
+ * Groups each have their own grid, so one grid alone would drop the rest.
+ */
+async function saveOrder(): Promise<void> {
+  const ids = $$(".cards[data-sortable] .card")
     .map((c) => c.dataset["id"])
     .join(",");
   await post("/cards/order", { ids });
-  const head = $(".list-head .desktop-only");
-  if (head) head.textContent = "Custom Order";
 }
 
 function onPointerDown(e: PointerEvent): void {
@@ -114,7 +116,7 @@ function onPointerUp(): void {
   if (!moving) return;
   // Swallow the click that follows a drag.
   card.addEventListener("click", (ev) => ev.preventDefault(), { once: true, capture: true });
-  void saveOrder(grid);
+  void saveOrder();
 }
 
 /** Wires up dragging, and keeps the selection across htmx swaps. */

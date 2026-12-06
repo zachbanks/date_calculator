@@ -79,13 +79,11 @@
     if (!sibling) return;
     grid.insertBefore(card, delta < 0 ? sibling : sibling.nextElementSibling);
     card.scrollIntoView({ block: "nearest" });
-    void saveOrder(grid);
+    void saveOrder();
   }
-  async function saveOrder(grid) {
-    const ids = $$(".card", grid).map((c) => c.dataset["id"]).join(",");
+  async function saveOrder() {
+    const ids = $$(".cards[data-sortable] .card").map((c) => c.dataset["id"]).join(",");
     await post("/cards/order", { ids });
-    const head = $(".list-head .desktop-only");
-    if (head) head.textContent = "Custom Order";
   }
   function onPointerDown(e) {
     const card = closest(e.target, ".cards[data-sortable] .card");
@@ -132,7 +130,7 @@
     document.body.classList.remove("is-dragging");
     if (!moving) return;
     card.addEventListener("click", (ev) => ev.preventDefault(), { once: true, capture: true });
-    void saveOrder(grid);
+    void saveOrder();
   }
   function installCards() {
     document.addEventListener("pointerdown", onPointerDown);
@@ -205,6 +203,9 @@
     for (const ch of haystack) if (ch === query[matched]) matched++;
     return matched === query.length ? 1 : 0;
   }
+  function shownText(pieces) {
+    return pieces.map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean).reduce((text, p) => !text ? p : p.startsWith(":") ? text + p : `${text} ${p}`, "");
+  }
 
   // src/forms.ts
   function fieldFor(picker) {
@@ -267,6 +268,9 @@
 
   // src/palette.ts
   var MAX_ITEMS = 12;
+  function sortCards(sort) {
+    void post("/cards/sort", { sort }).then(() => go("/"));
+  }
   var COMMANDS = [
     { title: "New Countdown", hint: "N", run: () => focusQuickAdd() },
     { title: "Go to Countdowns", hint: "G C", run: () => go("/") },
@@ -276,7 +280,9 @@
     { title: "Go to Settings", hint: "G S", run: () => go("/settings") },
     { title: "Notification Settings", hint: "", run: () => go("/settings#notifications") },
     { title: "Subscribe to the Calendar", hint: "", run: () => go("/settings#calendar") },
-    { title: "Sort Cards by Date", hint: "", run: () => void post("/cards/order/reset").then(() => go("/")) },
+    { title: "Sort Soonest First", hint: "", run: () => sortCards("soonest") },
+    { title: "Sort Latest First", hint: "", run: () => sortCards("latest") },
+    { title: "Sort in Custom Order", hint: "", run: () => sortCards("custom") },
     { title: "Keyboard Shortcuts", hint: "?", run: () => openShortcuts() }
   ].map((c) => ({ ...c, kind: "Command" }));
   var entries = [];
@@ -544,17 +550,27 @@
 
   // src/main.ts
   var COPIED_MS = 1500;
+  function copyLive(el) {
+    const pieces = el.children.length ? [...el.children].map((c) => c.textContent ?? "") : [el.textContent ?? ""];
+    void navigator.clipboard?.writeText(shownText(pieces));
+    el.classList.add("copied");
+    setTimeout(() => el.classList.remove("copied"), COPIED_MS);
+  }
   function installMarkupHooks() {
     document.addEventListener("click", (e) => {
       if (closest(e.target, "[data-palette-open]")) togglePalette();
       const copy = closest(e.target, "[data-copy]");
       if (copy) {
+        const label = copy.dataset["label"] ?? copy.textContent ?? "";
+        copy.dataset["label"] = label;
         void navigator.clipboard?.writeText(copy.dataset["copy"] ?? "");
         copy.textContent = "Copied";
-        setTimeout(() => copy.textContent = "Copy Link", COPIED_MS);
+        setTimeout(() => copy.textContent = label, COPIED_MS);
       }
-      const face = closest(e.target, ".clock-face");
-      const clock = face?.closest(".clock");
+      const live = closest(e.target, "[data-copy-live]");
+      if (live) copyLive(live);
+      const mode = closest(e.target, ".clock-mode");
+      const clock = mode?.closest(".clock");
       if (clock) toggleTwelveHour(clock);
     });
     document.addEventListener("submit", (e) => {

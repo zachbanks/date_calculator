@@ -175,3 +175,25 @@ async fn a_done_entry_given_a_future_date_counts_down_again() {
     assert_eq!(e["state"], "active");
     assert_eq!(e["countdown"]["value"], "22");
 }
+
+#[tokio::test]
+async fn quick_add_reads_24_hour_times_and_short_dates() {
+    let h = Harness::new();
+    for (line, local) in [
+        ("Standup 0900", "2026-07-08T09:00:00"),
+        ("Dentist tom 9a", "2026-07-09T09:00:00"),
+        ("Dinner 7p fri", "2026-07-10T19:00:00"),
+        ("Deploy 12/25 2100", "2026-12-25T21:00:00"),
+        ("Renew next year", "2027-07-08T00:00:00"),
+    ] {
+        let e = h.add(line).await;
+        assert_eq!(e["target"]["local"], local, "{line}");
+    }
+    let (_, e) = h
+        .post(
+            "/api/v1/entries",
+            json!({ "title": "Gym", "date": "tom 0600" }),
+        )
+        .await;
+    assert_eq!(e["target"]["local"], "2026-07-09T06:00:00");
+}

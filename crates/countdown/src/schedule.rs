@@ -8,6 +8,7 @@ use crate::store::{Store, StoreResult};
 use crate::view::{occurrence_end, when_home, when_original};
 use chrono::{DateTime, Duration, Utc};
 use datekit_core::alert::{AlertOffset, fire_time};
+use datekit_core::repeat::Repeat;
 
 /// An alert sent more than this after its fire time is tagged "(late)".
 pub const LATE_AFTER: Duration = Duration::minutes(5);
@@ -134,15 +135,32 @@ pub fn sync_alerts(
     Ok(())
 }
 
-/// Moves a yearly entry to its first occurrence that isn't over yet.
-/// Returns whether the occurrence changed.
-pub fn advance_occurrence(entry: &mut Entry, settings: &Settings, now: DateTime<Utc>) -> bool {
-    let start = entry.occurrence;
-    // Bounded so a far-past date can't loop forever.
-    while occurrence_end(&entry.target(), settings.home_zone) <= now && entry.occurrence < 10_000 {
+/// Moves a repeating entry to its first occurrence that isn't over yet.
+/// Occurrences count from the first date, so they never drift. Returns
+/// whether the occurrence changed.
+pub fn advance_occurrence(
+    entry: &mut Entry,
+    repeat: Repeat,
+    settings: &Settings,
+    now: DateTime<Utc>,
+) -> bool {
+    let start = entry.current_local;
+    // Bounded so a far-past daily repeat can't loop forever.
+    for n in 1..=100_000 {
+        if occurrence_end(&entry.target(), settings.home_zone) > now {
+            break;
+        }
+        match repeat.nth(entry.target_local, n) {
+            Some(next) if next > entry.current_local => entry.current_local = next,
+            Some(_) => {}
+            None => break,
+        }
+    }
+    let moved = entry.current_local != start;
+    if moved {
         entry.occurrence += 1;
     }
-    entry.occurrence != start
+    moved
 }
 
 /// The push text for an alert.
@@ -265,8 +283,8 @@ pub fn refresh(
 ) -> StoreResult<()> {
     let eff = effective(store, entry, settings)?;
     if entry.state == EntryState::Active {
-        if eff.repeats_yearly {
-            advance_occurrence(entry, settings, now);
+        if let Some(repeat) = eff.repeat {
+            advance_occurrence(entry, repeat, settings, now);
         } else if occurrence_end(&entry.target(), settings.home_zone) <= now {
             entry.state = EntryState::Done;
         }

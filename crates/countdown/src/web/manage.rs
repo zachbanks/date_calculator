@@ -2,7 +2,7 @@
 
 use super::layout::{
     alert_list_text, blank_none, channel_list, channels_field, choice, error_line, offsets_help,
-    page, text_field, yes_no,
+    page, repeat_field, text_field,
 };
 use super::{AppState, WebResult, notify, rerender};
 use crate::app::{AppResult, SettingsInput, TemplateInput, TemplateView};
@@ -21,8 +21,8 @@ pub struct TemplateForm {
     channels: String,
     color: String,
     priority: String,
-    /// "yes" or "no".
-    repeats: String,
+    /// A repeat ("2w"); blank never repeats.
+    repeat: String,
 }
 
 impl TemplateForm {
@@ -37,7 +37,7 @@ impl TemplateForm {
                 .unwrap_or_default(),
             color: template.color.clone().unwrap_or_default(),
             priority: template.priority.to_string(),
-            repeats: yes_no(template.repeats_yearly).into(),
+            repeat: template.repeat.clone().unwrap_or_default(),
         }
     }
 
@@ -48,7 +48,8 @@ impl TemplateForm {
             channels: Some(channels_field(&self.channels)),
             color: Some(blank_none(&self.color)),
             priority: blank_none(&self.priority),
-            repeats_yearly: Some(self.repeats == "yes"),
+            repeat: Some(self.repeat),
+            repeats_yearly: None,
         }
     }
 }
@@ -163,7 +164,7 @@ fn template_form(action: &str, form: &TemplateForm, submit: &str) -> Markup {
                 (choice("priority", "Priority", &form.priority,
                     &[("normal", "Normal"), ("high", "High")]))
             }
-            (choice("repeats", "Repeat Yearly", &form.repeats, &[("no", "No"), ("yes", "Yes")]))
+            (repeat_field(&form.repeat, "Never"))
             button type="submit" { (submit) }
         }
     }
@@ -202,6 +203,7 @@ pub fn settings_markup(
         None => (&saved, None),
     };
     let sections = html! {
+        (super::theme::section(&app.theme()?))
         (notify::section(&app.notify_view()?, notify_error))
         (super::calendar::section(&app.config.public_url, &app.calendar_token()?))
     };

@@ -70,8 +70,12 @@ fn event(out: &mut String, feed: &Feed, entry: &Entry, eff: &Effective) {
     for line in when(&entry.target(), feed.settings.home_zone) {
         push(out, &line);
     }
-    if eff.repeats_yearly {
-        push(out, "RRULE:FREQ=YEARLY");
+    if let Some(repeat) = eff.repeat {
+        let interval = match repeat.every {
+            1 => String::new(),
+            n => format!(";INTERVAL={n}"),
+        };
+        push(out, &format!("RRULE:FREQ={}{interval}", repeat.unit.freq()));
     }
     let mut notes = entry.note.clone();
     for url in &entry.urls {

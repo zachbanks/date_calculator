@@ -1,0 +1,6 @@
+/* Tokyo Night. */
+:root {
+  --bg: #1a1b26; --panel: #1f2335; --panel-2: #24283b; --fg: #c0caf5;
+  --muted: #737aa2; --line: #292e42; --accent: #7aa2f7; --accent-fg: #16161e;
+  --ok: #9ece6a; --bad: #f7768e; color-scheme: dark;
+}

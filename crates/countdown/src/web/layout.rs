@@ -30,6 +30,7 @@ pub fn page(title: &str, tab: &str, body: Markup) -> Markup {
                 link rel="icon" type="image/svg+xml" href=(super::assets::url("favicon.svg"));
                 link rel="apple-touch-icon" href=(super::assets::url("apple-touch-icon.png"));
                 link rel="stylesheet" href=(super::assets::url("style.css"));
+                link rel="stylesheet" href="/theme.css";
                 script src=(super::assets::url("htmx.min.js")) defer {}
                 script src=(super::assets::url("app.js")) defer {}
             }
@@ -125,9 +126,9 @@ pub fn alert_list_text(offsets: &[String]) -> String {
     items.join(",")
 }
 
-/// An offset for people: "0" is "Day Of".
+/// An offset for people: "0" (the day itself) is "Due".
 pub fn offset_text(offset: &str) -> &str {
-    if offset == "0" { "Day Of" } else { offset }
+    if offset == "0" { "Due" } else { offset }
 }
 
 /// An error line, or nothing.
@@ -157,6 +158,30 @@ pub fn text_field(label: &str, name: &str, value: &str, placeholder: &str) -> Ma
         }
     }
 }
+
+/// The Repeat field: free text ("2w", "3mo") with common presets.
+pub fn repeat_field(value: &str, placeholder: &str) -> Markup {
+    html! {
+        label {
+            "Repeat"
+            input type="text" name="repeat" value=(value) placeholder=(placeholder)
+                list="repeat-presets" autocomplete="off";
+        }
+        datalist #repeat-presets {
+            @for (v, text) in REPEAT_PRESETS { option value=(v) { (text) } }
+        }
+        span.help { "Every N days, weeks, months or years: 1d, 2w, 3mo, 1y. never stops it." }
+    }
+}
+
+const REPEAT_PRESETS: [(&str, &str); 6] = [
+    ("never", "Never"),
+    ("1d", "Every Day"),
+    ("1w", "Every Week"),
+    ("2w", "Every 2 Weeks"),
+    ("1mo", "Every Month"),
+    ("1y", "Every Year"),
+];
 
 /// A labelled select with fixed `(value, text)` options.
 pub fn choice(name: &str, label: &str, current: &str, options: &[(&str, &str)]) -> Markup {
@@ -222,18 +247,4 @@ pub fn channels_field(text: &str) -> Option<String> {
 /// A trimmed value, or `None` when blank (inherit).
 pub fn blank_none(text: &str) -> Option<String> {
     Some(text.trim().to_string()).filter(|s| !s.is_empty())
-}
-
-/// "yes" or "no" for a select.
-pub fn yes_no(value: bool) -> &'static str {
-    if value { "yes" } else { "no" }
-}
-
-/// `Some(bool)` for "yes"/"no"; `None` for blank (inherit).
-pub fn parse_yes_no(text: &str) -> Option<bool> {
-    match text {
-        "yes" => Some(true),
-        "no" => Some(false),
-        _ => None,
-    }
 }

@@ -2,11 +2,11 @@
 //! Trash, and the command bar's entry list.
 
 use super::cards::{
-    cards, guide, preview as preview_line, preview_hint, quick_add as quick_add_form,
+    cards, grouped_cards, guide, preview as preview_line, preview_hint, quick_add as quick_add_form,
 };
 use super::layout::{error_line, page, title_case};
 use super::{AppState, WebError, WebResult, rerender};
-use crate::app::{App, AppResult, EntryInput};
+use crate::app::{App, AppResult, CardSort, EntryInput};
 use crate::model::EntryState;
 use crate::view::EntryView;
 use axum::Json;
@@ -32,11 +32,11 @@ pub struct LineForm {
     line: String,
 }
 
-/// Active and Done cards, soonest first unless dragged into an order.
+/// Active and Done cards, in the chosen sort.
 struct Lists {
     active: Vec<EntryView>,
     done: Vec<EntryView>,
-    custom_order: bool,
+    sort: CardSort,
     /// The clock banner, for the full page.
     clock: Markup,
 }
@@ -51,7 +51,7 @@ impl Lists {
             clock,
             active,
             done: app.entries(EntryState::Done)?,
-            custom_order: app.has_card_order()?,
+            sort: app.card_sort()?,
         })
     }
 
@@ -63,10 +63,29 @@ impl Lists {
                     p.help { "Type a name and a date in New Countdown, or press N." }
                 }
             }
-            (cards(&self.active, true))
+            (grouped_cards(&self.active, self.sort == CardSort::Custom))
             @if !self.done.is_empty() {
                 h2.section-label { "Done" }
                 (cards(&self.done, false))
+            }
+        }
+    }
+}
+
+/// The sort buttons: Soonest, Latest, Custom.
+fn sort_control(current: CardSort) -> Markup {
+    let label = |sort: CardSort| match sort {
+        CardSort::Soonest => ("Soonest", "Soonest First"),
+        CardSort::Latest => ("Latest", "Latest First"),
+        CardSort::Custom => ("Custom", "Your Order: Drag Cards to Reorder"),
+    };
+    html! {
+        form.segmented method="post" action="/cards/sort" aria-label="Sort" {
+            span.section-label { "Sort" }
+            @for sort in CardSort::ALL {
+                @let (text, title) = label(sort);
+                button type="submit" aria-pressed=(sort == current) name="sort"
+                    value=(sort.as_str()) title=(title) { (text) }
             }
         }
     }
@@ -108,13 +127,7 @@ fn countdowns_page(
                     @if let Some(entry) = undo { (undo_bar(entry)) }
                     div.list-head {
                         h1 { "Countdowns" span.total { (lists.active.len()) } }
-                        @if lists.custom_order {
-                            form method="post" action="/cards/order/reset" {
-                                button.plain.small type="submit" { "Sort by Date" }
-                            }
-                        } @else {
-                            span.help.desktop-only { "Drag Cards to Reorder" }
-                        }
+                        (sort_control(lists.sort))
                     }
                     div #card-lists hx-get="/cards" hx-trigger=(REFRESH) { (lists.markup()) }
                 }
@@ -187,9 +200,15 @@ pub async fn set_order(State(app): State<AppState>, Form(form): Form<OrderForm>)
     }
 }
 
-/// Back to soonest first.
-pub async fn reset_order(State(app): State<AppState>) -> Response {
-    match app.reset_card_order() {
+#[derive(Deserialize)]
+pub struct SortForm {
+    #[serde(default)]
+    sort: String,
+}
+
+/// Chooses how the cards are sorted; the custom order is kept.
+pub async fn set_sort(State(app): State<AppState>, Form(form): Form<SortForm>) -> Response {
+    match form.sort.parse().and_then(|sort| app.set_card_sort(sort)) {
         Ok(()) => Redirect::to("/").into_response(),
         Err(err) => WebError::from(err).into_response(),
     }

@@ -1,0 +1,6 @@
+/* One Dark (Atom). */
+:root {
+  --bg: #282c34; --panel: #21252b; --panel-2: #2c313a; --fg: #abb2bf;
+  --muted: #7f848e; --line: #3e4451; --accent: #61afef; --accent-fg: #1e2127;
+  --ok: #98c379; --bad: #e06c75; color-scheme: dark;
+}

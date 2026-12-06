@@ -40,8 +40,16 @@ pub struct EntryInput {
     pub channels: Option<Option<String>>,
     #[serde(default, deserialize_with = "nullable")]
     pub priority: Option<Option<String>>,
+    /// A repeat: "2w", "3mo", "yearly". "" or "never" never repeats;
+    /// `null` follows the template.
+    #[serde(default, deserialize_with = "nullable")]
+    pub repeat: Option<Option<String>>,
+    /// The older yes/no form of `repeat`: `true` is every year.
     #[serde(default, deserialize_with = "nullable")]
     pub repeats_yearly: Option<Option<bool>>,
+    /// The group shown on the board; "" or `null` is ungrouped.
+    #[serde(default, deserialize_with = "nullable")]
+    pub group: Option<Option<String>>,
 }
 
 /// Fields to create or change a template.
@@ -56,6 +64,9 @@ pub struct TemplateInput {
     #[serde(default, deserialize_with = "nullable")]
     pub color: Option<Option<String>>,
     pub priority: Option<String>,
+    /// A repeat ("2w", "1y"); "" or "never" never repeats.
+    pub repeat: Option<String>,
+    /// The older yes/no form of `repeat`.
     pub repeats_yearly: Option<bool>,
 }
 
@@ -105,7 +116,8 @@ pub struct TemplateView {
     pub channels: Option<Vec<Channel>>,
     pub color: Option<String>,
     pub priority: &'static str,
-    pub repeats_yearly: bool,
+    /// Short form, e.g. "1y"; `None` doesn't repeat.
+    pub repeat: Option<String>,
     pub is_default: bool,
 }
 
@@ -118,7 +130,7 @@ impl From<&Template> for TemplateView {
             channels: t.channels.clone(),
             color: t.color.clone(),
             priority: t.priority.as_str(),
-            repeats_yearly: t.repeats_yearly,
+            repeat: t.repeat.map(|r| r.to_string()),
             is_default: t.is_default,
         }
     }
@@ -132,6 +144,7 @@ pub struct QuickAddPreview {
     pub target: TargetView,
     pub countdown: Countdown,
     pub template: Option<String>,
+    pub group: Option<String>,
     pub offsets: Vec<String>,
     pub channels: Vec<Channel>,
     pub alerts: Vec<AlertView>,

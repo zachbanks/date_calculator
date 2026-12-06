@@ -236,7 +236,12 @@ pub struct EntryView {
     pub offsets: Vec<String>,
     pub channels: Vec<Channel>,
     pub priority: &'static str,
-    pub repeats_yearly: bool,
+    /// Short form ("2w"); `None` doesn't repeat.
+    pub repeat: Option<String>,
+    /// Plain words, e.g. "Every 2 Weeks".
+    pub repeat_text: Option<String>,
+    /// The board group; `None` is ungrouped.
+    pub group: Option<String>,
     /// Which values are set on the entry itself (not from its template).
     pub overrides: Overrides,
     pub occurrence: u32,
@@ -255,7 +260,7 @@ pub struct Overrides {
     pub channels: bool,
     pub color: bool,
     pub priority: bool,
-    pub repeats_yearly: bool,
+    pub repeat: bool,
 }
 
 impl EntryView {
@@ -284,14 +289,16 @@ impl EntryView {
             offsets: effective.offsets.iter().map(ToString::to_string).collect(),
             channels: effective.channels.clone(),
             priority: effective.priority.as_str(),
-            repeats_yearly: effective.repeats_yearly,
+            repeat: effective.repeat.map(|r| r.to_string()),
+            repeat_text: effective.repeat.map(|r| r.describe()),
+            group: entry.group.clone(),
             overrides: Overrides {
                 template: entry.template_id.is_some(),
                 offsets: entry.offsets.is_some(),
                 channels: entry.channels.is_some(),
                 color: entry.color.is_some(),
                 priority: entry.priority.is_some(),
-                repeats_yearly: entry.repeats_yearly.is_some(),
+                repeat: entry.repeat.is_some(),
             },
             occurrence: entry.occurrence,
             alerts: alerts

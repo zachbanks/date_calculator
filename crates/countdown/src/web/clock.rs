@@ -15,13 +15,15 @@ pub fn banner(now: DateTime<Utc>, home: Tz, next: Option<&EntryView>) -> Markup 
     let week = local.iso_week().week();
     html! {
         section.clock data-zone=(home.name()) data-now=(iso) aria-label="Current Time" {
-            div.clock-face title="Click to Switch 12 / 24 Hour" {
+            div.clock-face data-copy-live title="Click to Copy the Time" {
                 span.clock-hm { (local.format("%H:%M")) }
                 span.clock-sec { ":" (local.format("%S")) }
                 span.clock-ampm {}
             }
             div.clock-info {
-                div.clock-date { (local.format("%A, %B %-d, %Y")) }
+                div.clock-date data-copy-live title="Click to Copy the Date" {
+                    (local.format("%A, %B %-d, %Y"))
+                }
                 div.clock-zone {
                     span.clock-abbr { (local.format("%Z")) }
                     span.sep { "·" }
@@ -36,6 +38,7 @@ pub fn banner(now: DateTime<Utc>, home: Tz, next: Option<&EntryView>) -> Markup 
                     span.clock-doy { "Day " (local.ordinal()) }
                     span.sep { "·" }
                     span.clock-week { "Week " (week) }
+                    button.clock-mode.plain.small type="button" title="Switch 12 / 24 Hour" { "12 / 24" }
                 }
             }
             @if let Some(entry) = next { (next_up(entry, now)) }

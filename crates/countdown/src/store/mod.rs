@@ -7,7 +7,7 @@ use crate::model::{
 use chrono::{DateTime, NaiveTime, Utc};
 use datekit_core::alert::format_offsets;
 pub use rows::ts;
-use rows::{RawAlert, RawEntry, RawTemplate, corrupt, local_text, opt_ts};
+use rows::{RawAlert, RawEntry, RawTemplate, corrupt, local_text, opt_ts, stored_repeat};
 use rusqlite::{Connection, OptionalExtension, params};
 
 mod notify;
@@ -82,6 +82,21 @@ UPDATE entries SET offsets = offsets || ',0'
 UPDATE templates SET offsets = offsets || ',0'
     WHERE offsets <> '' AND ',' || offsets || ',' NOT LIKE '%,0,%';
 "#,
+    // Repeats became a schedule ("2w", "1mo"; "" never; NULL on an entry
+    // follows its template) instead of yes/no yearly. The current
+    // occurrence is stored; NULL means "work it out from the yearly
+    // occurrence count", which reading a row does.
+    r#"
+ALTER TABLE entries ADD COLUMN repeat TEXT;
+UPDATE entries SET repeat = CASE repeats_yearly WHEN 1 THEN '1y' WHEN 0 THEN '' END;
+ALTER TABLE entries DROP COLUMN repeats_yearly;
+ALTER TABLE entries ADD COLUMN current_local TEXT;
+ALTER TABLE templates ADD COLUMN repeat TEXT NOT NULL DEFAULT '';
+UPDATE templates SET repeat = '1y' WHERE repeats_yearly = 1;
+ALTER TABLE templates DROP COLUMN repeats_yearly;
+"#,
+    // Groups: a name entries are collected under on the board.
+    "ALTER TABLE entries ADD COLUMN group_name TEXT;",
 ];
 
 /// A store error, already worded for the user where it matters.
@@ -236,11 +251,11 @@ impl Store {
     /// Inserts (id 0) or updates a template. Returns its id.
     pub fn save_template(&self, t: &Template) -> StoreResult<i64> {
         self.conn.execute(
-            "INSERT INTO templates (id, name, offsets, channels, color, priority, repeats_yearly)
+            "INSERT INTO templates (id, name, offsets, channels, color, priority, repeat)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT(id) DO UPDATE SET name = excluded.name, offsets = excluded.offsets,
              channels = excluded.channels, color = excluded.color,
-             priority = excluded.priority, repeats_yearly = excluded.repeats_yearly",
+             priority = excluded.priority, repeat = excluded.repeat",
             params![
                 (t.id != 0).then_some(t.id),
                 t.name,
@@ -248,7 +263,7 @@ impl Store {
                 t.channels.as_deref().map(format_channels),
                 t.color,
                 t.priority.as_str(),
-                t.repeats_yearly,
+                stored_repeat(t.repeat),
             ],
         )?;
         Ok(self.saved_id(t.id))
@@ -299,29 +314,42 @@ impl Store {
         raw.into_iter().map(RawEntry::parse).collect()
     }
 
+    /// Every group name in use outside the trash, A to Z.
+    pub fn group_names(&self) -> StoreResult<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT group_name FROM entries
+             WHERE group_name IS NOT NULL AND state != 'trashed'
+             ORDER BY group_name COLLATE NOCASE",
+        )?;
+        let names = stmt.query_map([], |r| r.get(0))?;
+        Ok(names.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Inserts (id 0) or updates an entry. Returns its id.
     pub fn save_entry(&self, e: &Entry) -> StoreResult<i64> {
         let urls = serde_json::to_string(&e.urls).expect("strings serialize");
         self.conn.execute(
-            "INSERT INTO entries (id, title, date_text, target_local, has_time, zone, note,
-             urls, template_id, color, offsets, channels, priority, repeats_yearly,
-             occurrence, state, created_at, updated_at, trashed_at)
+            "INSERT INTO entries (id, title, date_text, target_local, current_local, has_time,
+             zone, note, urls, template_id, color, offsets, channels, priority, repeat,
+             occurrence, state, created_at, updated_at, trashed_at, group_name)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-             ?17, ?18, ?19)
+             ?17, ?18, ?19, ?20, ?21)
              ON CONFLICT(id) DO UPDATE SET title = excluded.title,
              date_text = excluded.date_text, target_local = excluded.target_local,
+             current_local = excluded.current_local,
              has_time = excluded.has_time, zone = excluded.zone, note = excluded.note,
              urls = excluded.urls, template_id = excluded.template_id,
              color = excluded.color, offsets = excluded.offsets,
              channels = excluded.channels, priority = excluded.priority,
-             repeats_yearly = excluded.repeats_yearly, occurrence = excluded.occurrence,
+             repeat = excluded.repeat, occurrence = excluded.occurrence,
              state = excluded.state, updated_at = excluded.updated_at,
-             trashed_at = excluded.trashed_at",
+             trashed_at = excluded.trashed_at, group_name = excluded.group_name",
             params![
                 (e.id != 0).then_some(e.id),
                 e.title,
                 e.date_text,
                 local_text(e.target_local),
+                local_text(e.current_local),
                 e.has_time,
                 e.zone,
                 e.note,
@@ -331,12 +359,13 @@ impl Store {
                 e.offsets.as_deref().map(format_offsets),
                 e.channels.as_deref().map(format_channels),
                 e.priority.map(Priority::as_str),
-                e.repeats_yearly,
+                e.repeat.map(stored_repeat),
                 e.occurrence,
                 e.state.as_str(),
                 ts(e.created_at),
                 ts(e.updated_at),
                 e.trashed_at.map(ts),
+                e.group,
             ],
         )?;
         Ok(self.saved_id(e.id))

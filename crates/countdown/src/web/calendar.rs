@@ -39,7 +39,7 @@ pub fn section(public_url: &str, token: &str) -> Markup {
         None => https.clone(),
     };
     html! {
-        section.panel #calendar {
+        section.panel.flow #calendar {
             h2 { "Calendar" }
             p.help {
                 "Subscribe in Apple Calendar, Fantastical or any app that takes "

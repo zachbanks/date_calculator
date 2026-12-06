@@ -7,6 +7,7 @@ use crate::model::{
 };
 use chrono::{DateTime, NaiveDateTime, Utc};
 use datekit_core::alert::{AlertOffset, AlertOffsetError, parse_offsets};
+use datekit_core::repeat::Repeat;
 use rusqlite::Row;
 
 const UTC_FORMAT: &str = "%Y-%m-%dT%H:%M:%SZ";
@@ -40,6 +41,23 @@ fn stored_offsets(text: &str) -> Result<Vec<AlertOffset>, AlertOffsetError> {
     parse_offsets(text)
 }
 
+/// A repeat as stored: "" never repeats.
+pub fn stored_repeat(repeat: Option<Repeat>) -> String {
+    repeat.map(|r| r.to_string()).unwrap_or_default()
+}
+
+fn parse_repeat(text: &str) -> StoreResult<Option<Repeat>> {
+    corrupt(
+        (!text.is_empty())
+            .then(|| text.parse::<Repeat>())
+            .transpose(),
+    )
+}
+
+fn parse_local(text: &str) -> StoreResult<NaiveDateTime> {
+    corrupt(NaiveDateTime::parse_from_str(text, LOCAL_FORMAT))
+}
+
 pub fn corrupt<T, E: std::fmt::Display>(r: Result<T, E>) -> StoreResult<T> {
     r.map_err(|e| StoreError::Corrupt(e.to_string()))
 }
@@ -51,13 +69,12 @@ pub struct RawTemplate {
     channels: Option<String>,
     color: Option<String>,
     priority: String,
-    repeats_yearly: bool,
+    repeat: String,
     is_default: bool,
 }
 
 impl RawTemplate {
-    pub const COLS: &str =
-        "id, name, offsets, channels, color, priority, repeats_yearly, is_default";
+    pub const COLS: &str = "id, name, offsets, channels, color, priority, repeat, is_default";
 
     pub fn from_row(r: &Row) -> rusqlite::Result<RawTemplate> {
         Ok(RawTemplate {
@@ -67,7 +84,7 @@ impl RawTemplate {
             channels: r.get(3)?,
             color: r.get(4)?,
             priority: r.get(5)?,
-            repeats_yearly: r.get(6)?,
+            repeat: r.get(6)?,
             is_default: r.get(7)?,
         })
     }
@@ -80,7 +97,7 @@ impl RawTemplate {
             channels: corrupt(self.channels.as_deref().map(parse_channels).transpose())?,
             color: self.color,
             priority: corrupt(self.priority.parse())?,
-            repeats_yearly: self.repeats_yearly,
+            repeat: parse_repeat(&self.repeat)?,
             is_default: self.is_default,
         })
     }
@@ -91,6 +108,7 @@ pub struct RawEntry {
     title: String,
     date_text: String,
     target_local: String,
+    current_local: Option<String>,
     has_time: bool,
     zone: Option<String>,
     note: String,
@@ -100,18 +118,19 @@ pub struct RawEntry {
     offsets: Option<String>,
     channels: Option<String>,
     priority: Option<String>,
-    repeats_yearly: Option<bool>,
+    repeat: Option<String>,
     occurrence: u32,
     state: String,
     created_at: String,
     updated_at: String,
     trashed_at: Option<String>,
+    group: Option<String>,
 }
 
 impl RawEntry {
     pub const COLS: &str = "id, title, date_text, target_local, has_time, zone, note, urls,
-        template_id, color, offsets, channels, priority, repeats_yearly, occurrence, state,
-        created_at, updated_at, trashed_at";
+        template_id, color, offsets, channels, priority, repeat, occurrence, state,
+        created_at, updated_at, trashed_at, current_local, group_name";
 
     pub fn from_row(r: &Row) -> rusqlite::Result<RawEntry> {
         Ok(RawEntry {
@@ -128,24 +147,32 @@ impl RawEntry {
             offsets: r.get(10)?,
             channels: r.get(11)?,
             priority: r.get(12)?,
-            repeats_yearly: r.get(13)?,
+            repeat: r.get(13)?,
             occurrence: r.get(14)?,
             state: r.get(15)?,
             created_at: r.get(16)?,
             updated_at: r.get(17)?,
             trashed_at: r.get(18)?,
+            current_local: r.get(19)?,
+            group: r.get(20)?,
         })
     }
 
     pub fn parse(self) -> StoreResult<Entry> {
+        let target_local = parse_local(&self.target_local)?;
+        // Rows from before custom repeats count yearly occurrences.
+        let current_local = match &self.current_local {
+            Some(text) => parse_local(text)?,
+            None => Repeat::YEARLY
+                .nth(target_local, self.occurrence)
+                .unwrap_or(target_local),
+        };
         Ok(Entry {
             id: self.id,
             title: self.title,
             date_text: self.date_text,
-            target_local: corrupt(NaiveDateTime::parse_from_str(
-                &self.target_local,
-                LOCAL_FORMAT,
-            ))?,
+            target_local,
+            current_local,
             has_time: self.has_time,
             zone: self.zone,
             note: self.note,
@@ -160,7 +187,8 @@ impl RawEntry {
                     .map(str::parse::<Priority>)
                     .transpose(),
             )?,
-            repeats_yearly: self.repeats_yearly,
+            repeat: self.repeat.as_deref().map(parse_repeat).transpose()?,
+            group: self.group,
             occurrence: self.occurrence,
             state: corrupt(self.state.parse::<EntryState>())?,
             created_at: parse_ts(&self.created_at)?,

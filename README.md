@@ -73,7 +73,7 @@ Each argument is a **base** plus zero or more **offsets**, which may
 appear in either order:
 
 - **Base**: a relative keyword — `today`/`td`, `now`, `yesterday`/`yest`/
-  `yd`, `tomorrow`/`tmrw`/`tm` — or an absolute date. `now` is distinct
+  `yd`/`yday`, `tomorrow`/`tmrw`/`tm`/`tom`/`tmr`/`tmw` — or an absolute date. `now` is distinct
   from `today`: bare `now` (no explicit time attached) carries the
   actual current time of day, while `today` (and every other keyword)
   defaults to midnight. `now at 3pm` or `now @ 1400` still uses the
@@ -108,7 +108,10 @@ appear in either order:
   words (`two`, `twenty-one`, `twenty one`). Units accept the full word,
   singular or plural (`day`/`days`, `week`/`weeks`, `month`/`months`,
   `year`/`years`) or an abbreviation (`wk`/`wks`, `mo`/`mos`,
-  `yr`/`yrs`). A trailing `ago` negates the offset.
+  `yr`/`yrs`). A trailing `ago` negates the offset. `in` works like `+`
+  (`in 2 days`, `in 3 weeks`). `next` or `last` before a unit means one
+  of it: `next week` is +1w, `last year` is -1y. An hour or minute
+  offset with no date or time counts from now (`+2h`, `in 90 minutes`).
   Compact shorthand also works: a signed number glued directly to a
   unit with no space, e.g. `+2w`, `-3d`, `1m`, `1y`, or `-21yrs`,
   `+2wks`, `1mos`.
@@ -138,8 +141,10 @@ End:   Tuesday, July 07, 2026 15:00
 ### Time of day
 
 Attach a time with `at` or `@`: `"yesterday at 1200"`, `"td @ 1pm"`.
-Accepts 24-hour (`14:30`, `1430`) or 12-hour (`2pm`, `2:30pm`, `2:30 PM`)
-form. Offsets can include hours/minutes and combine with a time, in any
+Accepts 24-hour (`14:30`, `1430`), 12-hour (`2pm`, `2:30pm`, `2:30 PM`,
+`9 a.m.`), short (`9a`, `9p`, `9:30p`, `930p`), `noon` and `midnight`.
+A marked time (with `:`, am/pm or `9p`) can go before or after any date,
+with no `at`: `12/25 9p`, `9a tom`, `fri 9p`, `-2d 9:30a`. Offsets can include hours/minutes and combine with a time, in any
 order: `"td @ 1pm + 2 hours"`, `"td @ 1pm +30min"`. A bare time with no
 date at all (`"1pm"`, `"14:30"`) implies today. If no time is given, it
 defaults to midnight — exactly like the pre-time-of-day behavior, so
@@ -312,8 +317,9 @@ COUNTDOWN_PUBLIC_URL=https://countdown.example.ts.net \
 
 The Home Assistant and Pushover values can also be set in Settings →
 Notifications. Saved values override the environment and apply at once,
-with no restart. Saved secrets are never shown again; the page shows
-only where each one comes from. Send Test sends a test message.
+with no restart. Saved secrets are never shown again; a saved key shows
+as •••••••• in its field. Send Test sends a test message with the keys as
+typed, so you can check them before Save; it saves nothing.
 
 Every token and key can be given directly or as a `_FILE` path, for
 example a Docker secret. Keep them out of the repo. The server never
@@ -354,9 +360,11 @@ needs the token.
 - **Countdowns:** a live clock (home zone, UTC offset, Zulu time, day
   of the year, ISO week, and the next event counting down), a quick-add
   field with a live preview, then one card per entry: the title, then
-  the days in large type. Cards are soonest first until you drag them
-  (or press Shift J / Shift K) into your own order; Sort by Date resets
-  it. Done entries are listed below. The cards reload every minute.
+  the days in large type. Click the clock's time or date to copy it;
+  12 / 24 switches the hour style. Sort them Soonest first, Latest first, or in
+  a Custom order you set by dragging (or with Shift J / Shift K). The
+  custom order is kept while a date sort is chosen. Done entries are
+  listed below. The cards reload every minute.
   After a delete or archive, an Undo button shows at the top.
 - **Entry page:** a live timer (days, hours, minutes, seconds), the
   alerts, and the edit form.
@@ -365,8 +373,11 @@ needs the token.
   is kept). Syntax Reference (or R) shows and hides the syntax sheet.
 - **Templates:** edit, create, delete, or make a template the default.
 - **Trash:** deleted and archived entries. Open one to restore it.
-- **Settings:** home zone, alert time, default channels, notifications
-  and the calendar feed.
+- **Settings:** theme (System follows the device; Light, Dark, One
+  Dark, Tokyo Night), home zone, alert time, default channels,
+  notifications and the calendar feed. A theme is one CSS file in
+  `crates/countdown/assets/themes/` plus a row in `src/web/theme.rs`.
+  Text is set in Inter (bundled, SIL Open Font License).
 
 The UI is keyboard-first. Cmd-K (Ctrl-K) opens the command bar: jump to
 a countdown or tab, run a command, or quick-add the typed line. Press ?
@@ -384,8 +395,8 @@ version is picked up at once.
 Settings → Calendar has a private iCalendar link. Subscribe to it in
 Apple Calendar, Google Calendar, Fantastical or any app that takes a
 calendar URL. Active and done countdowns show as events: all-day for
-date-only entries, a 30-minute event for timed ones, and a yearly
-repeat when the entry repeats. Each alert also becomes an alarm on its
+date-only entries, a 30-minute event for timed ones, and a matching
+repeat rule (every 2 weeks, every month) when the entry repeats. Each alert also becomes an alarm on its
 event, so the calendar app reminds you at the same times. Apps refresh
 it about hourly. The link
 is a secret: anyone with it can read your countdowns. Reset Link
@@ -394,16 +405,48 @@ replaces it, and the old one stops working.
 ### Quick add
 
 One line makes an entry: a title, then a date in dcalc syntax, then
-optional alert offsets and a template. The preview waits for a date
-before it shows an error.
+optional alert offsets, a repeat, a group and a template. The preview waits for
+a date before it shows an error.
 
 ```
 Dentist recall 11/24/2026+90d @30d,7d #renewal
 Call mom next fri at 2pm
 Launch stream 7/20 9pm PST @1h
 Taxes 4/15 @!0       # no alert on the day
+Rent 1/1 *1mo        # repeats every month
+Oil change 8/1 /Car  # in the Car group
 Thing; 12/1          # ";" forces the split between title and date
+Standup tom 0900     # 9 AM tomorrow
 ```
+
+Quick add and the Date field also read bare 24-hour times: `0900`,
+`930`, `2100`. A 4-digit number within 50 years of now (`2030`) is
+still a year; write `8pm` or `2000h` for 8 PM.
+
+### Repeats
+
+An entry can repeat every N days, weeks, months or years: `*1d`, `*2w`,
+`*3mo`, `*1y` (or `*daily`, `*weekly`, `*monthly`, `*yearly`) in quick
+add, or the Repeat field on the entry or template. `never` stops it.
+When one occurrence is over, the entry moves to the next one and its
+alerts start again. Occurrences count from the first date, so a monthly
+entry on the 31st falls on the 30th or 28th in shorter months and goes
+back to the 31st after. Templates can repeat too; an entry's own Repeat
+wins over its template's. The API takes `repeat` ("2w"; "" never; null
+follows the template) and returns `repeat` and `repeat_text`; the older
+`repeats_yearly` still works.
+
+### Groups
+
+A group collects entries under one name, like a folder. The board
+shows entries with no group first, then each group A to Z as its own
+bordered section with a count. Put an entry in a group with `/Car` in
+quick add (letters, digits, `-` and `_`) or the Group field on the
+entry page, which suggests the names in use. A blank Group takes the
+entry out. Names can have spaces in the Group field and be up to 40
+characters. Each entry is in at most one group. In Custom sort, drag
+cards within their group. The API takes and returns `group` ("" or
+null is no group).
 
 ### Alert offsets
 

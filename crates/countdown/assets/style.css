@@ -1,11 +1,14 @@
 /* countdown: a dense, keyboard-first board. Mono for numbers and chrome,
-   the system sans for reading. Dark by default, light when asked. */
+   Inter for reading. Follows the system's light or dark setting; a
+   chosen theme (/theme.css, loaded after this file) overrides the colours. */
+@font-face { font-family: "Inter"; src: url("/assets/InterVariable.woff2") format("woff2");
+             font-weight: 100 900; font-style: normal; font-display: swap; }
 :root {
   --bg: #0e1012; --panel: #15181b; --panel-2: #1b1f23; --fg: #e6e8ea;
   --muted: #8a9096; --line: #262b30; --accent: #e0a526; --accent-fg: #14110a;
   --ok: #6fbf73; --bad: #ef6b5b; --radius: 6px;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -85,6 +88,15 @@ legend { font-size: .8rem; padding: 0 .35rem; }
              margin: .25rem 0 .9rem; min-height: 2rem; }
 .list-head .total { font-size: .75rem; color: var(--muted); margin-left: .6rem;
                     border: 1px solid var(--line); border-radius: 999px; padding: .05rem .5rem; }
+.segmented { display: inline-flex; align-items: center; gap: 0; }
+.segmented .section-label { margin: 0 .6rem 0 0; }
+.segmented button { font-size: .75rem; padding: .3rem .65rem; border-radius: 0; background: var(--panel);
+                    color: var(--muted); border: 1px solid var(--line); margin-left: -1px; }
+.segmented button:nth-of-type(1) { border-radius: var(--radius) 0 0 var(--radius); }
+.segmented button:last-of-type { border-radius: 0 var(--radius) var(--radius) 0; }
+.segmented button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg);
+                                       border-color: var(--accent); position: relative; }
+.cards:not([data-sortable]) .grip { display: none; }
 .board { display: grid; grid-template-columns: 300px 1fr; gap: 1.5rem; align-items: start; }
 .side { position: sticky; top: 4.25rem; }
 .side .section-label { margin-top: .25rem; display: flex; justify-content: space-between; }
@@ -106,6 +118,17 @@ legend { font-size: .8rem; padding: 0 .35rem; }
 
 /* ----- cards ----- */
 .cards { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.cards + .group, .group + .group { margin-top: 1rem; }
+.group {
+  border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px;
+  padding: .7rem .7rem .75rem; background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+.group-head {
+  display: flex; align-items: baseline; gap: .5rem; margin: 0 0 .6rem;
+  font-size: .78rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
+}
+.group-head .group-name { color: var(--accent); }
+.group-head .total { color: var(--muted); font-weight: 500; }
 .card { position: relative; display: flex; flex-direction: column; gap: .15rem;
         background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
         padding: .7rem .8rem .7rem .95rem; text-decoration: none; color: inherit;
@@ -129,8 +152,10 @@ legend { font-size: .8rem; padding: 0 .35rem; }
 .card .unit { color: var(--muted); font-family: var(--mono); font-size: .8rem; }
 .card .breakdown { color: var(--muted); font-size: .78rem; }
 .card .when { color: var(--muted); font-size: .78rem; margin-top: .15rem; }
+.card .when .repeat { margin-left: .5rem; color: var(--accent); white-space: nowrap; }
 .card.past { opacity: .6; }
-.chips { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .45rem; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin-top: .45rem; }
+.chips .section-label { font-size: .64rem; margin: 0 .3rem 0 0; }
 .chip { font-size: .68rem; padding: .05rem .4rem; border-radius: 4px; border: 1px solid var(--line);
         color: var(--muted); }
 .chip.sent, .chip.late-sent, .chip.skipped { opacity: .45; text-decoration: line-through; }
@@ -162,6 +187,11 @@ td, th { text-align: left; padding: .4rem .3rem; border-bottom: 1px solid var(--
 pre.calc { background: var(--panel); border: 1px solid var(--line); padding: 1rem;
            border-radius: var(--radius); white-space: pre-wrap; font-family: var(--mono); }
 .test-row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+/* A panel of loose blocks (text, buttons, fields) with even space between. */
+.panel.flow { display: grid; gap: .9rem; }
+.panel.flow > * { margin-block: 0; }
+.panel.flow > input { width: 100%; }
+.panel.flow > form { justify-self: start; }
 .test-result { font-size: .8rem; }
 .test-result.sent { color: var(--ok); } .test-result.failed { color: var(--bad); }
 
@@ -194,7 +224,8 @@ dl.keys kbd { margin: 0; }
 @media (max-width: 760px) {
   body { font-size: 16px; }
   .top { gap: .5rem; padding: .45rem .6rem; padding-top: max(.45rem, env(safe-area-inset-top)); }
-  .brand { display: none; }
+  .brand { font-size: 0; }
+  .brand .mark { margin-right: 0; }
   .cmdk span, .cmdk kbd { display: none; }
   .cmdk::before { content: "⌕"; font-size: 1.1rem; color: var(--fg); }
   .cmdk { padding: .3rem .6rem; }
@@ -242,6 +273,20 @@ form.stack > button { justify-self: start; }
 .clock-zulu-label { font-size: .68rem; letter-spacing: .1em; border: 1px solid var(--line);
                     border-radius: 3px; padding: 0 .3rem; margin-right: .45rem; }
 .clock-zulu { color: var(--fg); }
+[data-copy-live] { cursor: copy; position: relative; }
+[data-copy-live]:hover { color: var(--accent); }
+[data-copy-live].copied::after { content: "Copied"; position: absolute; left: 0; top: 100%; margin-top: .2rem;
+  font: 600 .68rem/1 var(--mono); letter-spacing: .08em; color: var(--accent-fg); background: var(--accent);
+  padding: .2rem .4rem; border-radius: 4px; white-space: nowrap; z-index: 2; }
+.clock-date.copied::after { left: 100%; top: .15rem; margin: 0 0 0 .5rem; }
+.clock-date { width: fit-content; }
+.clock-mode { margin-left: .6rem; font-size: .68rem; padding: .05rem .4rem; }
+.themes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.themes button { display: inline-flex; align-items: center; gap: .45rem; background: var(--panel-2);
+                 color: var(--fg); border: 1px solid var(--line); }
+.themes button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.swatch { width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid var(--line);
+          background: linear-gradient(135deg, var(--sw-bg) 50%, var(--sw-accent) 50%); }
 
 /* ----- calculator ----- */
 .calc-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
@@ -254,7 +299,17 @@ form.stack > button { justify-self: start; }
 .picker input[type=date] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%;
                            cursor: pointer; border: 0; padding: 0; }
 .result { margin-top: 1rem; }
-.result pre.calc { margin: 0; font-size: .9rem; }
+.calc-out { position: relative; border: 1px solid var(--line); border-left: 3px solid var(--accent);
+            border-radius: var(--radius); background: var(--panel-2); padding: 1rem 1.1rem; }
+.calc-total { font-family: var(--mono); font-size: 1.7rem; font-weight: 700; line-height: 1.15;
+              color: var(--accent); padding-right: 4.5rem; }
+.calc-sub { font-family: var(--mono); font-size: .85rem; color: var(--muted); margin-top: .2rem; }
+.calc-rows { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .9rem; margin: .9rem 0 0; }
+.calc-rows dt { font-family: var(--mono); font-size: .72rem; letter-spacing: .08em;
+                text-transform: uppercase; color: var(--muted); align-self: center; }
+.calc-rows dd { margin: 0; }
+.calc-total + .calc-rows, .calc-sub + .calc-rows { border-top: 1px solid var(--line); padding-top: .8rem; }
+.calc-out [data-copy] { position: absolute; top: .75rem; right: .75rem; }
 .reference h2 { margin-bottom: .25rem; }
 .reference h3.section-label { margin: 1rem 0 .4rem; }
 .reference dl { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: .35rem .9rem; margin: 0;

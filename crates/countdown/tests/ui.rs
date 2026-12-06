@@ -17,7 +17,22 @@ async fn card_titles(h: &Harness) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn dragged_cards_keep_their_order_and_sort_by_date_resets_it() {
+async fn the_sort_control_stays_after_a_date_sort() {
+    let h = Harness::new();
+    h.add("Alpha 12/1/2026").await;
+    h.form("/cards/sort", &[("sort", "soonest")]).await;
+    let page = h.html("/").await;
+    for sort in ["soonest", "latest", "custom"] {
+        assert!(
+            page.contains(&format!("name=\"sort\" value=\"{sort}\"")),
+            "{sort}: {page}"
+        );
+    }
+    assert!(page.contains("aria-pressed=\"true\" name=\"sort\" value=\"soonest\""));
+}
+
+#[tokio::test]
+async fn cards_sort_by_date_either_way_and_keep_the_custom_order() {
     let h = Harness::new();
     let a = h.add("Alpha 12/1/2026").await;
     let b = h.add("Bravo 12/2/2026").await;
@@ -35,14 +50,43 @@ async fn dragged_cards_keep_their_order_and_sort_by_date_resets_it() {
         ["Delta", "Charlie", "Alpha", "Bravo"],
         "new ones go first"
     );
-    assert!(h.html("/").await.contains("Sort by Date"));
+    let html = h.html("/").await;
+    let pressed = "aria-pressed=\"true\" name=\"sort\" value=\"custom\"";
+    assert!(
+        html.contains(pressed) && html.contains("data-sortable"),
+        "{html}"
+    );
 
-    let res = h.form("/cards/order/reset", &[]).await;
+    let res = h.form("/cards/sort", &[("sort", "latest")]).await;
     assert_eq!(res.status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        card_titles(&h).await,
+        ["Delta", "Charlie", "Bravo", "Alpha"]
+    );
+    assert!(
+        !h.html("/cards").await.contains("data-sortable"),
+        "date sorts can't be dragged"
+    );
+
+    h.form("/cards/sort", &[("sort", "soonest")]).await;
     assert_eq!(
         card_titles(&h).await,
         ["Alpha", "Bravo", "Charlie", "Delta"]
     );
+
+    h.form("/cards/sort", &[("sort", "custom")]).await;
+    assert_eq!(
+        card_titles(&h).await,
+        ["Delta", "Charlie", "Alpha", "Bravo"],
+        "the custom order is kept"
+    );
+}
+
+#[tokio::test]
+async fn a_bad_sort_is_rejected() {
+    let h = Harness::new();
+    let res = h.form("/cards/sort", &[("sort", "sideways")]).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
 }
 
 #[tokio::test]
@@ -64,6 +108,19 @@ async fn the_preview_waits_for_a_date_before_showing_an_error() {
     }
     let html = h.html("/preview?line=Dentist+12%2F1%2F2026+%40xx").await;
     assert!(html.contains("error"), "a real mistake still shows: {html}");
+}
+
+#[tokio::test]
+async fn reminder_chips_have_a_label_and_the_day_itself_reads_due() {
+    let h = Harness::new();
+    h.add("Lease end 12/1/2026 @7d").await;
+    let html = h.html("/cards").await;
+    assert!(
+        html.contains("<div class=\"chips\"><span class=\"section-label\">Reminders</span>"),
+        "{html}"
+    );
+    assert!(html.contains(">Due</span>"), "{html}");
+    assert!(!html.contains("Day Of"), "{html}");
 }
 
 #[tokio::test]
@@ -123,6 +180,24 @@ async fn the_countdowns_page_has_a_live_clock() {
         "{clock}"
     );
     assert!(clock.contains("14:00:00Z"), "Zulu line: {clock}");
+}
+
+#[tokio::test]
+async fn clicking_the_clock_time_or_date_copies_it() {
+    let h = Harness::new();
+    let html = h.html("/").await;
+    assert!(
+        html.contains("class=\"clock-face\" data-copy-live title=\"Click to Copy the Time\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("class=\"clock-date\" data-copy-live title=\"Click to Copy the Date\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("class=\"clock-mode plain small\""),
+        "12/24 is its own button: {html}"
+    );
 }
 
 #[tokio::test]

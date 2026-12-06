@@ -29,6 +29,14 @@ async fn feed(h: &Harness) -> String {
 }
 
 #[tokio::test]
+async fn a_custom_repeat_becomes_an_interval_rule() {
+    let h = Harness::new();
+    h.add("Standup 7/1/2026 9am *2w").await;
+    let body = feed(&h).await;
+    assert!(body.contains("RRULE:FREQ=WEEKLY;INTERVAL=2\r\n"), "{body}");
+}
+
+#[tokio::test]
 async fn settings_offers_a_subscribe_link() {
     let h = Harness::new();
     let html = h.html("/settings").await;

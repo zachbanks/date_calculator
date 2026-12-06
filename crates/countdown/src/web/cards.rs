@@ -21,9 +21,15 @@ pub fn card(entry: &EntryView) -> Markup {
                 @if !countdown.unit.is_empty() { span.unit { (title_case(&countdown.unit)) } }
             }
             (breakdown(countdown))
-            div.when { (when(&entry.target)) }
+            div.when {
+                (when(&entry.target))
+                @if let Some(text) = &entry.repeat_text { span.repeat title="Repeats" { "↻ " (text) } }
+            }
             @if !entry.alerts.is_empty() {
-                div.chips { @for alert in &entry.alerts { (status_chip(alert)) } }
+                div.chips {
+                    span.section-label { "Reminders" }
+                    @for alert in &entry.alerts { (status_chip(alert)) }
+                }
             }
         }
     }
@@ -33,6 +39,33 @@ pub fn card(entry: &EntryView) -> Markup {
 pub fn cards(entries: &[EntryView], sortable: bool) -> Markup {
     html! {
         div.cards data-sortable[sortable] { @for entry in entries { (card(entry)) } }
+    }
+}
+
+/// Ungrouped cards first, then one bordered section per group, A to Z.
+/// Each keeps the order of `entries`.
+pub fn grouped_cards(entries: &[EntryView], sortable: bool) -> Markup {
+    let mut groups: Vec<(&str, Vec<EntryView>)> = Vec::new();
+    let mut loose = Vec::new();
+    for entry in entries {
+        let Some(name) = entry.group.as_deref() else {
+            loose.push(entry.clone());
+            continue;
+        };
+        match groups.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, members)) => members.push(entry.clone()),
+            None => groups.push((name, vec![entry.clone()])),
+        }
+    }
+    groups.sort_by_key(|(name, _)| name.to_lowercase());
+    html! {
+        @if !loose.is_empty() { (cards(&loose, sortable)) }
+        @for (name, members) in &groups {
+            section.group {
+                h2.group-head { span.group-name { (name) } span.total { (members.len()) } }
+                (cards(members, sortable))
+            }
+        }
     }
 }
 
@@ -53,13 +86,16 @@ pub fn quick_add(line: &str, error: Option<&str>) -> Markup {
 
 /// How to write a quick-add line.
 pub fn guide() -> Markup {
-    let rows: [(&str, &str); 6] = [
+    let rows: [(&str, &str); 9] = [
         ("Lease end 12/1", "Name, Then Date"),
-        ("Call mom tm 6pm", "Tomorrow at 6 PM"),
+        ("Call mom tom 6p", "Tomorrow at 6 PM"),
+        ("Standup 0900", "Today at 09:00"),
         ("Launch fri 9pm PST", "With a Time Zone"),
         ("Renewal 1/5/27 @30d,7d", "Extra Alerts"),
-        ("Taxes 4/15 @!0", "No Day-Of Alert"),
+        ("Taxes 4/15 @!0", "No Alert When Due"),
         ("Gym +90d #renewal", "Use a Template"),
+        ("Rent 1/1 *1mo", "Repeat Every Month"),
+        ("Oil change 8/1 /Car", "Put in a Group"),
     ];
     html! {
         details.guide open {
@@ -78,6 +114,7 @@ pub fn preview(p: &QuickAddPreview) -> Markup {
         div.ok {
             strong { (p.title) } span.sep { "→" } (when(&p.target))
             span.sep { "·" } (title_case(&p.countdown.text()))
+            @if let Some(group) = &p.group { span.sep { "·" } span.group-name { (group) } }
             @if let Some(template) = &p.template { span.sep { "·" } "#" (template.to_lowercase()) }
             @if !p.offsets.is_empty() {
                 span.sep { "·" } "Alerts "

@@ -1,0 +1,6 @@
+/* Dark: the default dark colours, kept even when the system is light. */
+:root {
+  --bg: #0e1012; --panel: #15181b; --panel-2: #1b1f23; --fg: #e6e8ea;
+  --muted: #8a9096; --line: #262b30; --accent: #e0a526; --accent-fg: #14110a;
+  --ok: #6fbf73; --bad: #ef6b5b; color-scheme: dark;
+}

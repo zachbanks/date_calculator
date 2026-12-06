@@ -53,6 +53,45 @@ fn alert_offsets_and_template_options() {
 }
 
 #[test]
+fn a_star_option_sets_the_repeat() {
+    use datekit_core::repeat::Repeat;
+    let q = parse("Rent 1/1/2027 *1mo @3d").unwrap();
+    assert_eq!(q.title, "Rent");
+    assert_eq!(q.date_text, "1/1/2027");
+    assert_eq!(q.repeat, Some("1mo".parse::<Repeat>().unwrap()));
+    let q = parse("Trash night fri 7pm *weekly #event").unwrap();
+    assert_eq!(q.repeat, Some("1w".parse::<Repeat>().unwrap()));
+    assert_eq!(parse("Dentist 3/14/2027").unwrap().repeat, None);
+    assert!(matches!(
+        parse("Rent 1/1/2027 *3m"),
+        Err(QuickAddError::BadRepeat(_))
+    ));
+    assert!(
+        parse("Rent 1/1/2027 *3m")
+            .unwrap_err()
+            .to_string()
+            .contains("2w, 3mo, 1y")
+    );
+}
+
+#[test]
+fn a_slash_option_puts_the_entry_in_a_group() {
+    let q = parse("Oil change 8/1/2027 /Car *6mo").unwrap();
+    assert_eq!(q.title, "Oil change");
+    assert_eq!(q.date_text, "8/1/2027");
+    assert_eq!(q.group.as_deref(), Some("Car"));
+    assert_eq!(parse("Dentist 3/14/2027").unwrap().group, None);
+    assert_eq!(
+        parse("Rent 1/1/2027 /").unwrap_err(),
+        QuickAddError::BadGroup
+    );
+    assert_eq!(
+        parse("Rent 1/1/2027 /a.b").unwrap_err(),
+        QuickAddError::BadGroup
+    );
+}
+
+#[test]
 fn at_connector_is_still_a_time_not_an_option() {
     let q = parse("Standup td @ 9am @15m").unwrap();
     assert_eq!(q.title, "Standup");
