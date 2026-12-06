@@ -1,6 +1,6 @@
 //! Home Assistant mobile-app push, through HA's REST API.
 
-use super::http::{client, outcome};
+use super::http::{classify_response, client, endpoint};
 use super::{Message, SendFuture, Sender};
 use serde_json::{Value, json};
 
@@ -23,12 +23,14 @@ pub struct HaSender {
 }
 
 impl HaSender {
+    /// A sender for `config`. The service may be given with or without
+    /// its `notify.` domain.
     pub fn new(config: HaConfig) -> HaSender {
         let service = config.service.trim_start_matches("notify.");
-        let base = config.base_url.trim_end_matches('/');
+        let path = format!("/api/services/notify/{service}");
         HaSender {
             client: client(),
-            url: format!("{base}/api/services/notify/{service}"),
+            url: endpoint(&config.base_url, &path),
             token: config.token,
         }
     }
@@ -42,7 +44,8 @@ impl Sender for HaSender {
                 .post(&self.url)
                 .bearer_auth(&self.token)
                 .json(&payload(message));
-            outcome("Home Assistant", request.send().await).await
+            let secrets = [self.token.as_str()];
+            classify_response("Home Assistant", request.send().await, &secrets).await
         })
     }
 }

@@ -19,10 +19,12 @@ pub struct Received {
 }
 
 impl Received {
+    /// A header's value, if present.
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.get(name).map(|v| v.to_str().unwrap())
     }
 
+    /// The body as JSON; panics if it isn't.
     pub fn json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or_else(|e| panic!("{e}: {}", self.body))
     }
@@ -32,6 +34,7 @@ impl Received {
         url_decode_pairs(&self.body)
     }
 
+    /// One decoded form field, if present.
     pub fn field(&self, name: &str) -> Option<String> {
         self.form()
             .into_iter()
@@ -46,6 +49,7 @@ struct Shared {
     replies: Mutex<VecDeque<(StatusCode, String)>>,
 }
 
+/// A running stub server; it stops with the test's runtime.
 pub struct Stub {
     url: String,
     shared: Arc<Shared>,
@@ -92,6 +96,7 @@ impl Stub {
             .push_back((status, body.into()));
     }
 
+    /// Every request so far, in order.
     pub fn received(&self) -> Vec<Received> {
         self.shared.received.lock().unwrap().clone()
     }

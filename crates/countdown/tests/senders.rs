@@ -76,6 +76,44 @@ async fn ha_server_errors_are_retried_and_auth_errors_are_not() {
 }
 
 #[tokio::test]
+async fn an_echoed_secret_never_reaches_the_error_text() {
+    // A proxy or misrouted URL may reflect the request back.
+    let stub = Stub::start().await;
+    stub.reply(502, &format!("upstream said: Bearer {HA_TOKEN}"));
+    stub.reply(
+        400,
+        &format!(r#"{{"errors":["bad token {PUSHOVER_TOKEN} for {PUSHOVER_USER}"],"status":0}}"#),
+    );
+
+    let first = ha(stub.url()).send(&message(false, None)).await;
+    let SendOutcome::Retryable(error) = first else {
+        panic!("{first:?}")
+    };
+    assert!(
+        error.contains("502") && !error.contains(HA_TOKEN),
+        "{error}"
+    );
+
+    let second = pushover(stub.url()).send(&message(false, None)).await;
+    let SendOutcome::Permanent(error) = second else {
+        panic!("{second:?}")
+    };
+    assert!(error.contains("bad token"), "{error}");
+    assert!(
+        !error.contains(PUSHOVER_TOKEN) && !error.contains(PUSHOVER_USER),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn pushover_unreachable_is_retried() {
+    let outcome = pushover("http://127.0.0.1:9".into())
+        .send(&message(false, None))
+        .await;
+    assert!(matches!(outcome, SendOutcome::Retryable(_)), "{outcome:?}");
+}
+
+#[tokio::test]
 async fn an_unreachable_server_is_retried() {
     // Nothing listens on port 9 (discard) of the loopback.
     let outcome = ha("http://127.0.0.1:9".into())
