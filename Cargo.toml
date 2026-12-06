@@ -2,6 +2,8 @@
 name = "date_calculator"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+repository = "https://github.com/zachbanks/datekit"
 
 [dependencies]
 # Date/time types and calendar-aware arithmetic (adding months/years, etc.)
