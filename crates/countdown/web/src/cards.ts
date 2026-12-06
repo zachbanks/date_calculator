@@ -55,8 +55,6 @@ async function saveOrder(grid: HTMLElement): Promise<void> {
     .map((c) => c.dataset["id"])
     .join(",");
   await post("/cards/order", { ids });
-  const head = $(".list-head .desktop-only");
-  if (head) head.textContent = "Custom Order";
 }
 
 function onPointerDown(e: PointerEvent): void {

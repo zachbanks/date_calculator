@@ -18,6 +18,11 @@ interface PaletteEntry {
 
 const MAX_ITEMS = 12;
 
+/** Chooses how the cards are sorted, then shows them. */
+function sortCards(sort: string): void {
+  void post("/cards/sort", { sort }).then(() => go("/"));
+}
+
 const COMMANDS: Item[] = [
   { title: "New Countdown", hint: "N", run: () => focusQuickAdd() },
   { title: "Go to Countdowns", hint: "G C", run: () => go("/") },
@@ -27,7 +32,9 @@ const COMMANDS: Item[] = [
   { title: "Go to Settings", hint: "G S", run: () => go("/settings") },
   { title: "Notification Settings", hint: "", run: () => go("/settings#notifications") },
   { title: "Subscribe to the Calendar", hint: "", run: () => go("/settings#calendar") },
-  { title: "Sort Cards by Date", hint: "", run: () => void post("/cards/order/reset").then(() => go("/")) },
+  { title: "Sort Soonest First", hint: "", run: () => sortCards("soonest") },
+  { title: "Sort Latest First", hint: "", run: () => sortCards("latest") },
+  { title: "Sort in Custom Order", hint: "", run: () => sortCards("custom") },
   { title: "Keyboard Shortcuts", hint: "?", run: () => openShortcuts() },
 ].map((c) => ({ ...c, kind: "Command" }));
 

@@ -11,6 +11,7 @@ mod types;
 
 pub use error::{AppError, AppResult};
 pub use notify::{NotifyInput, NotifyView, SecretChange, Source};
+pub use order::CardSort;
 pub use types::{
     EntryInput, ParseInput, ParseResult, QuickAddPreview, SettingsInput, SettingsView,
     TemplateInput, TemplateView,

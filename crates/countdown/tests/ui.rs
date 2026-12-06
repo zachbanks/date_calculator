@@ -17,7 +17,7 @@ async fn card_titles(h: &Harness) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn dragged_cards_keep_their_order_and_sort_by_date_resets_it() {
+async fn cards_sort_by_date_either_way_and_keep_the_custom_order() {
     let h = Harness::new();
     let a = h.add("Alpha 12/1/2026").await;
     let b = h.add("Bravo 12/2/2026").await;
@@ -35,14 +35,46 @@ async fn dragged_cards_keep_their_order_and_sort_by_date_resets_it() {
         ["Delta", "Charlie", "Alpha", "Bravo"],
         "new ones go first"
     );
-    assert!(h.html("/").await.contains("Sort by Date"));
+    let html = h.html("/").await;
+    assert!(
+        html.contains("aria-pressed=\"true\" name=\"sort\" value=\"custom\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-sortable"),
+        "custom order can be dragged"
+    );
 
-    let res = h.form("/cards/order/reset", &[]).await;
+    let res = h.form("/cards/sort", &[("sort", "latest")]).await;
     assert_eq!(res.status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        card_titles(&h).await,
+        ["Delta", "Charlie", "Bravo", "Alpha"]
+    );
+    assert!(
+        !h.html("/cards").await.contains("data-sortable"),
+        "date sorts can't be dragged"
+    );
+
+    h.form("/cards/sort", &[("sort", "soonest")]).await;
     assert_eq!(
         card_titles(&h).await,
         ["Alpha", "Bravo", "Charlie", "Delta"]
     );
+
+    h.form("/cards/sort", &[("sort", "custom")]).await;
+    assert_eq!(
+        card_titles(&h).await,
+        ["Delta", "Charlie", "Alpha", "Bravo"],
+        "the custom order is kept"
+    );
+}
+
+#[tokio::test]
+async fn a_bad_sort_is_rejected() {
+    let h = Harness::new();
+    let res = h.form("/cards/sort", &[("sort", "sideways")]).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
 }
 
 #[tokio::test]

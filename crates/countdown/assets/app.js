@@ -84,8 +84,6 @@
   async function saveOrder(grid) {
     const ids = $$(".card", grid).map((c) => c.dataset["id"]).join(",");
     await post("/cards/order", { ids });
-    const head = $(".list-head .desktop-only");
-    if (head) head.textContent = "Custom Order";
   }
   function onPointerDown(e) {
     const card = closest(e.target, ".cards[data-sortable] .card");
@@ -267,6 +265,9 @@
 
   // src/palette.ts
   var MAX_ITEMS = 12;
+  function sortCards(sort) {
+    void post("/cards/sort", { sort }).then(() => go("/"));
+  }
   var COMMANDS = [
     { title: "New Countdown", hint: "N", run: () => focusQuickAdd() },
     { title: "Go to Countdowns", hint: "G C", run: () => go("/") },
@@ -276,7 +277,9 @@
     { title: "Go to Settings", hint: "G S", run: () => go("/settings") },
     { title: "Notification Settings", hint: "", run: () => go("/settings#notifications") },
     { title: "Subscribe to the Calendar", hint: "", run: () => go("/settings#calendar") },
-    { title: "Sort Cards by Date", hint: "", run: () => void post("/cards/order/reset").then(() => go("/")) },
+    { title: "Sort Soonest First", hint: "", run: () => sortCards("soonest") },
+    { title: "Sort Latest First", hint: "", run: () => sortCards("latest") },
+    { title: "Sort in Custom Order", hint: "", run: () => sortCards("custom") },
     { title: "Keyboard Shortcuts", hint: "?", run: () => openShortcuts() }
   ].map((c) => ({ ...c, kind: "Command" }));
   var entries = [];

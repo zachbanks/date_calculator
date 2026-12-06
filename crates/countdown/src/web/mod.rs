@@ -31,7 +31,7 @@ pub fn routes(app: AppState) -> Router {
         .route("/", get(lists::countdowns))
         .route("/cards", get(lists::card_lists))
         .route("/cards/order", post(lists::set_order))
-        .route("/cards/order/reset", post(lists::reset_order))
+        .route("/cards/sort", post(lists::set_sort))
         .route("/palette", get(lists::palette))
         .route("/entries", post(lists::quick_add))
         .route("/entries/{id}", get(entry::show).post(entry::update))

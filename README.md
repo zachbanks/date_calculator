@@ -354,9 +354,10 @@ needs the token.
 - **Countdowns:** a live clock (home zone, UTC offset, Zulu time, day
   of the year, ISO week, and the next event counting down), a quick-add
   field with a live preview, then one card per entry: the title, then
-  the days in large type. Cards are soonest first until you drag them
-  (or press Shift J / Shift K) into your own order; Sort by Date resets
-  it. Done entries are listed below. The cards reload every minute.
+  the days in large type. Sort them Soonest first, Latest first, or in
+  a Custom order you set by dragging (or with Shift J / Shift K). The
+  custom order is kept while a date sort is chosen. Done entries are
+  listed below. The cards reload every minute.
   After a delete or archive, an Undo button shows at the top.
 - **Entry page:** a live timer (days, hours, minutes, seconds), the
   alerts, and the edit form.
