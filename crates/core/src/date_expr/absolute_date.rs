@@ -14,68 +14,11 @@ pub(super) fn parse(s: &str, default_year: i32) -> Option<NaiveDate> {
     // "july". Title-casing is a no-op for purely numeric formats like
     // "2026-07-08".
     let titled = titlecase(s);
-
-    // 1. Full date with an explicit year. chrono's %Y accepts any number
-    // of digits, so a 2-digit year like "28" parses literally as 28 AD;
-    // `normalize_short_year` windows anything under 100 back to a sensible
-    // 4-digit year (00-68 -> 2000s, 69-99 -> 1900s).
-    //
-    // Every space-containing format here is gated on an exact token count:
-    // chrono treats a space *in the format string* as matching zero or
-    // more whitespace *in the input*, so without a guard, a format like
-    // "%m/%d %Y" would also match a bare "04/2028" (1 token, meant for the
-    // year+month tier below) by grabbing 2 digits for %d and the rest for
-    // %Y with no actual space needed between them — same trap as "%B %d
-    // %Y" matching a bare "April 2028" (2 tokens, meant for the same
-    // tier). Each space-containing format is only tried when the input
-    // actually has that many separate tokens.
-    let word_count = titled.split_whitespace().count();
-    const WITH_YEAR: &[&str] = &[
-        "%Y-%m-%d",
-        "%m/%d/%Y",
-        "%m-%d-%Y",
-        "%m/%d %Y",
-        "%m-%d %Y",
-        "%B %d, %Y",
-        "%B %d %Y",
-        "%b %d, %Y",
-        "%b %d %Y",
-        "%d %B %Y",
-        "%d %b %Y",
-    ];
-    for fmt in WITH_YEAR {
-        let required_word_count = match *fmt {
-            "%m/%d %Y" | "%m-%d %Y" => Some(2),
-            "%B %d %Y" | "%b %d %Y" => Some(3),
-            _ => None,
-        };
-        if required_word_count.is_some_and(|n| n != word_count) {
-            continue;
-        }
-        if let Ok(d) = NaiveDate::parse_from_str(&titled, fmt) {
-            return Some(normalize_short_year(d));
-        }
+    if let Some(d) = with_year(&titled) {
+        return Some(d);
     }
-
-    // 2. Month and day, year omitted: defaults to `default_year`. Appends
-    // it in whichever separator style matches the format being attempted.
-    // Tried before tier 3 (year+month) because the two are structurally
-    // ambiguous for bare numeric input — "03/05" could be March 5th or
-    // March 2005 — and this tier's day-range check (1-31) is what
-    // disambiguates: "04/2028" fails here (2028 isn't a valid day) and
-    // falls through, while "03/05" succeeds here and stops.
-    let candidates: [(String, &str); 6] = [
-        (format!("{titled}/{default_year}"), "%m/%d/%Y"),
-        (format!("{titled}-{default_year}"), "%m-%d-%Y"),
-        (format!("{titled} {default_year}"), "%B %d %Y"),
-        (format!("{titled} {default_year}"), "%b %d %Y"),
-        (format!("{titled} {default_year}"), "%d %B %Y"),
-        (format!("{titled} {default_year}"), "%d %b %Y"),
-    ];
-    for (candidate, fmt) in candidates {
-        if let Ok(d) = NaiveDate::parse_from_str(&candidate, fmt) {
-            return Some(d);
-        }
+    if let Some(d) = without_year(&titled, default_year) {
+        return Some(d);
     }
 
     // 3. Year and month, day omitted: defaults to the 1st. Only reached
@@ -89,11 +32,79 @@ pub(super) fn parse(s: &str, default_year: i32) -> Option<NaiveDate> {
 
     // 4. Bare year, month and day both omitted: default to January 1st.
     // Same 2-digit windowing as tier 1 applies.
-    if let Some(d) = parse_with_default_day(&titled, "%Y") {
-        return Some(normalize_short_year(d));
-    }
+    parse_with_default_day(&titled, "%Y").map(normalize_short_year)
+}
 
+/// Tier 1: a full date with an explicit year. chrono's %Y accepts any number
+/// of digits, so a 2-digit year like "28" parses literally as 28 AD;
+/// `normalize_short_year` windows anything under 100 back to a sensible
+/// 4-digit year (00-68 -> 2000s, 69-99 -> 1900s).
+///
+/// Every space-containing format here is gated on an exact token count:
+/// chrono treats a space *in the format string* as matching zero or
+/// more whitespace *in the input*, so without a guard, a format like
+/// "%m/%d %Y" would also match a bare "04/2028" (1 token, meant for the
+/// year+month tier) by grabbing 2 digits for %d and the rest for %Y
+/// with no actual space needed between them — same trap as "%B %d %Y"
+/// matching a bare "April 2028" (2 tokens, meant for the same tier).
+/// Each space-containing format is only tried when the input actually
+/// has that many separate tokens.
+fn with_year(titled: &str) -> Option<NaiveDate> {
+    const WITH_YEAR: &[&str] = &[
+        "%Y-%m-%d",
+        "%Y/%m/%d",
+        "%m/%d/%Y",
+        "%m-%d-%Y",
+        "%m.%d.%Y",
+        "%m/%d %Y",
+        "%m-%d %Y",
+        "%B %d, %Y",
+        "%B %d %Y",
+        "%b %d, %Y",
+        "%b %d %Y",
+        "%d %B %Y",
+        "%d %b %Y",
+    ];
+    let word_count = titled.split_whitespace().count();
+    for fmt in WITH_YEAR {
+        let required_word_count = match *fmt {
+            "%m/%d %Y" | "%m-%d %Y" => Some(2),
+            "%B %d %Y" | "%b %d %Y" => Some(3),
+            _ => None,
+        };
+        if required_word_count.is_some_and(|n| n != word_count) {
+            continue;
+        }
+        // Year first only with a 4-digit year, so "4/1/28" stays April 1.
+        if *fmt == "%Y/%m/%d" && titled.find('/') != Some(4) {
+            continue;
+        }
+        if let Ok(d) = NaiveDate::parse_from_str(titled, fmt) {
+            return Some(normalize_short_year(d));
+        }
+    }
     None
+}
+
+/// Tier 2: month and day, year omitted; defaults to `default_year`. Appends
+/// it in whichever separator style matches the format being attempted.
+/// Tried before tier 3 (year+month) because the two are structurally
+/// ambiguous for bare numeric input — "03/05" could be March 5th or
+/// March 2005 — and this tier's day-range check (1-31) is what
+/// disambiguates: "04/2028" fails here (2028 isn't a valid day) and
+/// falls through, while "03/05" succeeds here and stops.
+fn without_year(titled: &str, default_year: i32) -> Option<NaiveDate> {
+    let candidates: [(String, &str); 6] = [
+        (format!("{titled}/{default_year}"), "%m/%d/%Y"),
+        (format!("{titled}-{default_year}"), "%m-%d-%Y"),
+        (format!("{titled} {default_year}"), "%B %d %Y"),
+        (format!("{titled} {default_year}"), "%b %d %Y"),
+        (format!("{titled} {default_year}"), "%d %B %Y"),
+        (format!("{titled} {default_year}"), "%d %b %Y"),
+    ];
+    candidates
+        .iter()
+        .find_map(|(candidate, fmt)| NaiveDate::parse_from_str(candidate, fmt).ok())
 }
 
 /// Parses `s` against `fmt` allowing `%d` (day-of-month) to be absent from
@@ -201,6 +212,13 @@ mod tests {
     fn bare_year_defaults_to_january_first() {
         assert_eq!(parse("1998", 2026), Some(d(1998, 1, 1)));
         assert_eq!(parse("28", 2026), Some(d(2028, 1, 1)));
+    }
+
+    #[test]
+    fn year_first_slash_and_dotted_dates() {
+        assert_eq!(parse("2026/12/25", 2020), Some(d(2026, 12, 25)));
+        assert_eq!(parse("12.25.2026", 2020), Some(d(2026, 12, 25)));
+        assert_eq!(parse("1.5.27", 2020), Some(d(2027, 1, 5)));
     }
 
     #[test]
