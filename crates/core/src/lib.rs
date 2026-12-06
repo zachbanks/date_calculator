@@ -5,6 +5,8 @@
 //! the reference time. Shared by the `dcalc` CLI and the `countdown`
 //! server.
 
+pub mod alert;
 pub mod date_expr;
 pub mod duration;
+pub mod quick_add;
 pub mod zone;
