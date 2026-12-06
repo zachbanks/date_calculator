@@ -12,6 +12,10 @@ repository = "https://github.com/zachbanks/datekit"
 datekit-core = { path = "crates/core" }
 # Date/time types and calendar-aware arithmetic (adding months/years, etc.)
 chrono = { version = "0.4", features = ["clock"] }
+# IANA time zone database for chrono; zone names match case-insensitively.
+chrono-tz = { version = "0.10", features = ["case-insensitive"] }
+# The system's IANA time zone name (dcalc's home zone).
+iana-time-zone = "0.1"
 # Declarative CLI argument parsing with derive macros.
 clap = { version = "4", features = ["derive"] }
 # Terminal styling for CLI output; auto-disables on non-tty/NO_COLOR.

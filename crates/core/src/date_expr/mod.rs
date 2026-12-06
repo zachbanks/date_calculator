@@ -84,7 +84,9 @@ mod weekday;
 pub use aliases::{KeywordAliases, RelativeDay};
 pub use split::choose_split;
 
-use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
+use crate::zone::{NonexistentLocalTime, Zone, ZoneTable, looks_like_zone};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+use chrono_tz::Tz;
 use std::fmt;
 use token::{LexToken, TokenKind, lex};
 
@@ -98,6 +100,15 @@ pub enum DateExprError {
     /// An offset (e.g. adding months) pushed the date outside the range
     /// `chrono` can represent.
     DateOverflow,
+    /// A word in the zone position isn't a known zone abbreviation, IANA
+    /// name or UTC offset. Never guessed.
+    UnknownZone(String),
+    /// A zone was given on an expression with no time of day. Date-only
+    /// expressions are floating calendar dates.
+    ZoneWithoutTime(String),
+    /// The wall-clock time doesn't exist in the written zone (skipped by
+    /// a daylight saving change).
+    NonexistentTime(NonexistentLocalTime),
 }
 
 impl fmt::Display for DateExprError {
@@ -112,6 +123,12 @@ impl fmt::Display for DateExprError {
             DateExprError::DateOverflow => {
                 write!(f, "date arithmetic overflowed the representable range")
             }
+            DateExprError::UnknownZone(z) => write!(f, "unknown time zone \"{z}\""),
+            DateExprError::ZoneWithoutTime(z) => write!(
+                f,
+                "time zone \"{z}\" needs a time of day (date-only values have no zone)"
+            ),
+            DateExprError::NonexistentTime(e) => write!(f, "{e}"),
         }
     }
 }
@@ -184,6 +201,16 @@ pub fn parse_date_expr_with_aliases(
     reference: NaiveDateTime,
     aliases: &KeywordAliases,
 ) -> Result<NaiveDateTime, DateExprError> {
+    resolve(input, reference, aliases).map(|(dt, _)| dt)
+}
+
+/// Parses `input` with no zone support. Returns the date-time and
+/// whether the expression carried an explicit time of day.
+fn resolve(
+    input: &str,
+    reference: NaiveDateTime,
+    aliases: &KeywordAliases,
+) -> Result<(NaiveDateTime, bool), DateExprError> {
     let tokens = lex(input);
 
     let mut offsets = Vec::new();
@@ -229,7 +256,163 @@ pub fn parse_date_expr_with_aliases(
         dt = offset::apply(dt, value, unit)?;
     }
 
-    Ok(dt)
+    Ok((dt, !time_tokens.is_empty()))
+}
+
+/// The lookup tables a zone-aware parse needs: keyword aliases and zone
+/// abbreviations. Both start with the built-ins.
+#[derive(Clone, Debug, Default)]
+pub struct ParseContext {
+    pub aliases: KeywordAliases,
+    pub zones: ZoneTable,
+}
+
+/// A parsed expression: wall-clock time, whether a time of day was
+/// involved, and the zone it was written in.
+///
+/// With no zone the value is floating: a calendar date (and time) read in
+/// whatever the home zone is. With a zone, `local` is the wall-clock
+/// time in that zone, so the original can be shown and re-edited.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParsedExpr {
+    pub local: NaiveDateTime,
+    /// An explicit time, a bare `now`, or an hour/minute offset.
+    pub has_time: bool,
+    pub zone: Option<Zone>,
+}
+
+impl ParsedExpr {
+    /// The UTC instant this value names, reading a floating value in
+    /// `home`. A floating time skipped by daylight saving moves forward.
+    pub fn instant(&self, home: Tz) -> Result<DateTime<Utc>, DateExprError> {
+        match &self.zone {
+            Some(zone) => zone
+                .to_utc(self.local)
+                .map_err(DateExprError::NonexistentTime),
+            None => Ok(crate::zone::local_to_utc_lenient(home, self.local)),
+        }
+    }
+
+    /// The wall-clock time of this value in `home`. Floating values are
+    /// returned unchanged, so a date-only value never shifts.
+    pub fn in_home(&self, home: Tz) -> Result<NaiveDateTime, DateExprError> {
+        match &self.zone {
+            Some(_) => Ok(self.instant(home)?.with_timezone(&home).naive_local()),
+            None => Ok(self.local),
+        }
+    }
+}
+
+/// Parses `input` like [`parse_date_expr_with_aliases`], plus an
+/// optional time zone written after the time of day: an abbreviation
+/// (`9pm PST`), an IANA name (`td @ 1400 America/Los_Angeles`) or a UTC
+/// offset (`9pm UTC-8`).
+///
+/// A zone needs an explicit time of day. An all-caps or IANA-style word
+/// that isn't a known zone is reported as [`DateExprError::UnknownZone`].
+///
+/// # Examples
+///
+/// ```
+/// use chrono::NaiveDate;
+/// use datekit_core::date_expr::{parse_expr, ParseContext};
+///
+/// let reference = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap().and_hms_opt(0, 0, 0).unwrap();
+/// let parsed = parse_expr("9pm PST", reference, &ParseContext::default()).unwrap();
+/// assert_eq!(parsed.zone.unwrap().label(), "PST");
+/// assert_eq!(parsed.local.to_string(), "2026-07-08 21:00:00");
+/// ```
+pub fn parse_expr(
+    input: &str,
+    reference: NaiveDateTime,
+    ctx: &ParseContext,
+) -> Result<ParsedExpr, DateExprError> {
+    let normalized = input.replace(',', " ");
+    let words: Vec<&str> = normalized.split_whitespace().collect();
+
+    let zone_positions: Vec<usize> = (1..words.len())
+        .filter(|&i| ctx.zones.parse(words[i]).is_some())
+        .collect();
+    let (zone, rest) = match zone_positions.as_slice() {
+        [] => (None, words.clone()),
+        [i] => {
+            let mut rest = words.clone();
+            let word = rest.remove(*i);
+            (ctx.zones.parse(word), rest)
+        }
+        _ => return Err(DateExprError::UnrecognizedDate(input.to_string())),
+    };
+
+    let (local, explicit_time) = match resolve(&rest.join(" "), reference, &ctx.aliases) {
+        Ok(ok) => ok,
+        Err(e) => return Err(unknown_zone_or(e, &words, reference, ctx)),
+    };
+
+    if let Some(zone) = &zone {
+        if !explicit_time {
+            return Err(DateExprError::ZoneWithoutTime(zone.label().to_string()));
+        }
+        zone.to_utc(local).map_err(DateExprError::NonexistentTime)?;
+    }
+
+    Ok(ParsedExpr {
+        local,
+        has_time: explicit_time || is_bare_now_input(&rest) || local.time() != NaiveTime::MIN,
+        zone,
+    })
+}
+
+/// If the last word looks like a zone and the expression parses without
+/// it, the real problem is an unknown zone, not a bad date.
+fn unknown_zone_or(
+    error: DateExprError,
+    words: &[&str],
+    reference: NaiveDateTime,
+    ctx: &ParseContext,
+) -> DateExprError {
+    if let [head @ .., last] = words
+        && !head.is_empty()
+        && looks_like_zone(last)
+        && resolve(&head.join(" "), reference, &ctx.aliases).is_ok()
+    {
+        return DateExprError::UnknownZone((*last).to_string());
+    }
+    error
+}
+
+fn is_bare_now_input(words: &[&str]) -> bool {
+    matches!(words, [w] if w.eq_ignore_ascii_case("now"))
+}
+
+/// Splits a trailing `in <zone>` conversion target off `words`.
+///
+/// Returns the remaining words and the target zone, or the words
+/// unchanged and `None` when there is no `in <zone>` suffix. A suffix
+/// whose zone is unknown is an error.
+///
+/// ```
+/// use datekit_core::date_expr::split_conversion;
+/// use datekit_core::zone::ZoneTable;
+///
+/// let words: Vec<String> = ["9pm", "PST", "in", "UTC"].map(String::from).to_vec();
+/// let (rest, target) = split_conversion(&words, &ZoneTable::default()).unwrap();
+/// assert_eq!(rest, &words[..2]);
+/// assert_eq!(target.unwrap().label(), "UTC");
+/// ```
+pub fn split_conversion<'a>(
+    words: &'a [String],
+    zones: &ZoneTable,
+) -> Result<(&'a [String], Option<Zone>), DateExprError> {
+    if let [head @ .., connector, last] = words
+        && !head.is_empty()
+        && connector.eq_ignore_ascii_case("in")
+    {
+        return match zones.parse(last) {
+            Some(zone) => Ok((head, Some(zone))),
+            None => Err(DateExprError::UnknownZone(last.clone())),
+        };
+    }
+    Ok((words, None))
 }
 
 /// Rejoins tokens' original text with spaces, for handing off to a

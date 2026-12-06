@@ -196,6 +196,46 @@ Output is colored (green result, dimmed Start/End, red errors) on a
 real terminal, and automatically plain when piped, redirected, or when
 `NO_COLOR` is set.
 
+### Time zones
+
+A time of day can carry a zone after it. Without one, a time is read in
+your home zone (`$TZ`, else the system zone).
+
+- Abbreviations: `9pm PST`, `td @ 1400 ET`. They map to a region, so they
+  follow daylight saving: `PST`, `PDT` and `PT` all mean Los Angeles time
+  on that date. The built-in table is US-first (`CST` is US Central, `IST`
+  is India). Add or repoint abbreviations in the config file.
+- IANA names: `9pm America/Los_Angeles`, `tm 0900 asia/tokyo`.
+- Raw UTC offsets: `UTC`, `9pm UTC-8`, `GMT+5:30`. These are fixed.
+
+An unknown zone is an error, never a guess. A zone on a date with no
+time (`12/25 PST`) is an error: date-only values are plain calendar
+dates.
+
+Zoned times are measured and shown in your home zone, with the time as
+written after it:
+
+```bash
+$ TZ=America/New_York date_calculator --reference 2026-07-08 "td @ 1800" "9pm PST"
+Start: Wednesday, July 08, 2026 18:00
+End:   Thursday, July 09, 2026 00:00 (21:00 PDT)
+6 hours (06:00:00)
+```
+
+Add `in <zone>` at the end to convert. With one expression, dcalc shows
+it in its own zone and in the target zone. With two, Start and End are
+shown in the target zone.
+
+```bash
+$ date_calculator --reference 2026-07-08 9pm PST in UTC
+From: Wednesday, July 08, 2026 21:00 PDT
+To:   Thursday, July 09, 2026 04:00 UTC
+
+$ date_calculator now in Asia/Tokyo
+From: Saturday, December 05, 2026 20:28 EST
+To:   Sunday, December 06, 2026 10:28 JST
+```
+
 ### Options
 
 - `-f, --format <long|short>` — `long` (default) shows Start/End, then a
@@ -223,7 +263,16 @@ yst = "yesterday"
 ```
 
 Each value must be `"today"`, `"yesterday"`, or `"tomorrow"`
-(case-insensitive). Without `--config`, the file is looked up at:
+(case-insensitive).
+
+Time zone abbreviations go in a `[zones]` table. Each value must be an
+IANA zone name:
+
+```toml
+[zones]
+IST = "Asia/Jerusalem"   # repoint a built-in
+AWST = "Australia/Perth" # add a new one
+``` Without `--config`, the file is looked up at:
 
 1. `$DATE_CALCULATOR_CONFIG`, if set
 2. `$XDG_CONFIG_HOME/date_calculator/config.toml`, if `XDG_CONFIG_HOME` is set

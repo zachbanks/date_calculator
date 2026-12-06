@@ -1,6 +1,6 @@
-//! Loading user-defined date-keyword aliases from an optional TOML config
-//! file, so users can add shortcuts (e.g. `"2moro" = "tomorrow"`) or
-//! repoint built-in ones without recompiling.
+//! Loading the optional TOML config file: user-defined date-keyword
+//! aliases (e.g. `"2moro" = "tomorrow"`) and time zone abbreviations,
+//! layered on top of the built-ins without recompiling.
 //!
 //! Config file format:
 //!
@@ -8,12 +8,17 @@
 //! [aliases]
 //! 2moro = "tomorrow"
 //! yst = "yesterday"
+//!
+//! [zones]
+//! IST = "Asia/Jerusalem"
 //! ```
 //!
-//! Each value must be one of the canonical keyword names `"today"`,
-//! `"yesterday"`, or `"tomorrow"` (case-insensitive).
+//! Each alias value must be one of the canonical keyword names
+//! `"today"`, `"yesterday"`, or `"tomorrow"` (case-insensitive). Each
+//! zone value must be an IANA time zone name.
 
-use datekit_core::date_expr::{KeywordAliases, RelativeDay};
+use datekit_core::date_expr::{ParseContext, RelativeDay};
+use datekit_core::zone::ZoneTable;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt;
@@ -23,6 +28,15 @@ use std::path::{Path, PathBuf};
 struct RawConfig {
     #[serde(default)]
     aliases: HashMap<String, String>,
+    #[serde(default)]
+    zones: HashMap<String, String>,
+}
+
+/// Everything the config file controls.
+#[derive(Clone, Debug, Default)]
+pub struct Config {
+    /// Keyword aliases and zone abbreviations, built-ins plus the file's.
+    pub parse: ParseContext,
 }
 
 /// Errors that can occur while loading or parsing a config file.
@@ -35,6 +49,8 @@ pub enum ConfigError {
     Toml(toml::de::Error),
     /// An alias's value wasn't one of the canonical keyword names.
     UnknownKeyword { alias: String, value: String },
+    /// A zone abbreviation's value wasn't an IANA time zone name.
+    UnknownZone { abbreviation: String, value: String },
 }
 
 impl fmt::Display for ConfigError {
@@ -46,6 +62,14 @@ impl fmt::Display for ConfigError {
                 f,
                 "alias \"{alias}\" points at \"{value}\", which isn't \
                  \"today\", \"yesterday\", or \"tomorrow\""
+            ),
+            ConfigError::UnknownZone {
+                abbreviation,
+                value,
+            } => write!(
+                f,
+                "zone \"{abbreviation}\" points at \"{value}\", which isn't an IANA \
+                 time zone name"
             ),
         }
     }
@@ -85,17 +109,17 @@ pub fn default_config_path() -> Option<PathBuf> {
 /// aliases on top if one exists at [`default_config_path`]. A missing
 /// file (or no resolvable default path) is not an error — the config file
 /// is optional.
-pub fn load_default() -> Result<KeywordAliases, ConfigError> {
+pub fn load_default() -> Result<Config, ConfigError> {
     match default_config_path() {
         Some(path) if path.exists() => load_from_file(&path),
-        _ => Ok(KeywordAliases::default()),
+        _ => Ok(Config::default()),
     }
 }
 
 /// Loads the built-in aliases, then layers `path`'s aliases on top. Unlike
 /// [`load_default`], a missing file here *is* an error, since the caller
 /// asked for this specific path explicitly (e.g. via `--config`).
-pub fn load_from_file(path: &Path) -> Result<KeywordAliases, ConfigError> {
+pub fn load_from_file(path: &Path) -> Result<Config, ConfigError> {
     let source = std::fs::read_to_string(path)?;
     load_from_str(&source)
 }
@@ -103,10 +127,11 @@ pub fn load_from_file(path: &Path) -> Result<KeywordAliases, ConfigError> {
 /// Loads the built-in aliases, then layers on top the `[aliases]` table
 /// parsed from `source`. Split out from [`load_from_file`] so the parsing
 /// logic can be unit tested without touching the filesystem.
-fn load_from_str(source: &str) -> Result<KeywordAliases, ConfigError> {
+fn load_from_str(source: &str) -> Result<Config, ConfigError> {
     let raw: RawConfig = toml::from_str(source)?;
 
-    let mut aliases = KeywordAliases::default();
+    let mut config = Config::default();
+    let aliases = &mut config.parse.aliases;
     for (alias, value) in raw.aliases {
         let keyword = RelativeDay::from_canonical_name(&value).ok_or_else(|| {
             ConfigError::UnknownKeyword {
@@ -116,7 +141,14 @@ fn load_from_str(source: &str) -> Result<KeywordAliases, ConfigError> {
         })?;
         aliases.insert(alias.to_lowercase(), keyword);
     }
-    Ok(aliases)
+    for (abbreviation, value) in raw.zones {
+        let tz = ZoneTable::parse_iana(&value).ok_or_else(|| ConfigError::UnknownZone {
+            abbreviation: abbreviation.clone(),
+            value: value.clone(),
+        })?;
+        config.parse.zones.insert(&abbreviation, tz);
+    }
+    Ok(config)
 }
 
 #[cfg(test)]
@@ -134,10 +166,10 @@ mod tests {
 
     #[test]
     fn empty_source_yields_only_builtins() {
-        let aliases = load_from_str("").unwrap();
+        let aliases = &load_from_str("").unwrap().parse.aliases;
         // "td" is a built-in; resolving it should work with no config.
         assert_eq!(
-            datekit_core::date_expr::parse_date_expr_with_aliases("td", reference(), &aliases)
+            datekit_core::date_expr::parse_date_expr_with_aliases("td", reference(), aliases)
                 .unwrap(),
             reference()
         );
@@ -145,15 +177,17 @@ mod tests {
 
     #[test]
     fn custom_alias_is_added() {
-        let aliases = load_from_str(
+        let aliases = &load_from_str(
             r#"
             [aliases]
             2moro = "tomorrow"
             "#,
         )
-        .unwrap();
+        .unwrap()
+        .parse
+        .aliases;
         assert_eq!(
-            datekit_core::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases)
+            datekit_core::date_expr::parse_date_expr_with_aliases("2moro", reference(), aliases)
                 .unwrap(),
             reference() + chrono::Duration::days(1)
         );
@@ -161,15 +195,17 @@ mod tests {
 
     #[test]
     fn alias_value_is_case_insensitive() {
-        let aliases = load_from_str(
+        let aliases = &load_from_str(
             r#"
             [aliases]
             yh = "Yesterday"
             "#,
         )
-        .unwrap();
+        .unwrap()
+        .parse
+        .aliases;
         assert_eq!(
-            datekit_core::date_expr::parse_date_expr_with_aliases("yh", reference(), &aliases)
+            datekit_core::date_expr::parse_date_expr_with_aliases("yh", reference(), aliases)
                 .unwrap(),
             reference() - chrono::Duration::days(1)
         );
@@ -198,12 +234,35 @@ mod tests {
         let mut file = tempfile::NamedTempFile::new().unwrap();
         writeln!(file, "[aliases]\n2moro = \"tomorrow\"").unwrap();
 
-        let aliases = load_from_file(file.path()).unwrap();
+        let aliases = &load_from_file(file.path()).unwrap().parse.aliases;
         assert_eq!(
-            datekit_core::date_expr::parse_date_expr_with_aliases("2moro", reference(), &aliases)
+            datekit_core::date_expr::parse_date_expr_with_aliases("2moro", reference(), aliases)
                 .unwrap(),
             reference() + chrono::Duration::days(1)
         );
+    }
+
+    #[test]
+    fn zone_abbreviations_are_added_or_repointed() {
+        let config = load_from_str(
+            r#"
+            [zones]
+            CST = "Asia/Shanghai"
+            "#,
+        )
+        .unwrap();
+        let zone = config.parse.zones.parse("cst").unwrap();
+        let local = reference() + chrono::Duration::hours(9);
+        assert_eq!(
+            zone.to_utc(local).unwrap().naive_utc(),
+            reference() + chrono::Duration::hours(1)
+        );
+    }
+
+    #[test]
+    fn unknown_zone_value_is_an_error() {
+        let err = load_from_str("[zones]\nXST = \"Mars/Base\"").unwrap_err();
+        assert!(matches!(err, ConfigError::UnknownZone { .. }));
     }
 
     #[test]
