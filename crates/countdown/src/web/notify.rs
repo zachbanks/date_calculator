@@ -120,7 +120,7 @@ fn secret(label: &str, name: &str, source: Source) -> Markup {
     let hint = match source {
         Source::Saved => "Saved. Leave blank to keep it.",
         Source::Environment => "Set by the Server Environment. Type to override.",
-        Source::Unset => "Not set",
+        Source::Unset => "Not Set",
     };
     html! {
         label { (label)

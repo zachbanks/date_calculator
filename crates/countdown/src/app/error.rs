@@ -10,6 +10,10 @@ use serde::Serialize;
 pub struct AppError {
     pub code: &'static str,
     pub message: String,
+    /// The input isn't finished yet (no title or no date): a live
+    /// preview shows a hint, not an error. Not part of the API.
+    #[serde(skip)]
+    pub incomplete: bool,
 }
 
 impl AppError {
@@ -17,6 +21,7 @@ impl AppError {
         AppError {
             code,
             message: message.into(),
+            incomplete: false,
         }
     }
 
@@ -50,7 +55,11 @@ impl From<QuickAddError> for AppError {
             QuickAddError::BadOffsets(_) => "invalid_offsets",
             QuickAddError::BadTemplate => "invalid_template",
         };
-        AppError::new(code, e.to_string())
+        let incomplete = matches!(e, QuickAddError::NoTitle | QuickAddError::NoDate(_));
+        AppError {
+            incomplete,
+            ..AppError::new(code, e.to_string())
+        }
     }
 }
 

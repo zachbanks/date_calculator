@@ -237,5 +237,5 @@ async fn unknown_entries_are_a_404_page() {
 
 /// The title line of a countdown card.
 fn card(title: &str) -> String {
-    format!("<div class=\"title\">{title}</div>")
+    format!("<span class=\"title\">{title}</span>")
 }

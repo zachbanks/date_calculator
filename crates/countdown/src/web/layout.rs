@@ -5,14 +5,17 @@ use crate::model::{Channel, format_channels};
 use crate::view::{AlertView, Countdown, TargetView};
 use maud::{DOCTYPE, Markup, html};
 
-/// The tabs, by path and label.
-const TABS: [(&str, &str); 5] = [
-    ("/", "Countdowns"),
-    ("/calculator", "Calculator"),
-    ("/templates", "Templates"),
-    ("/trash", "Trash"),
-    ("/settings", "Settings"),
+/// The tabs: path, label, and the key after `g` that opens it.
+const TABS: [(&str, &str, &str); 5] = [
+    ("/", "Countdowns", "c"),
+    ("/calculator", "Calculator", "k"),
+    ("/templates", "Templates", "t"),
+    ("/trash", "Trash", "r"),
+    ("/settings", "Settings", "s"),
 ];
+
+/// Words kept lowercase inside a title.
+const SMALL_WORDS: [&str; 10] = ["a", "an", "and", "at", "for", "in", "of", "on", "the", "to"];
 
 /// A full page. `tab` is the path of the active tab.
 pub fn page(title: &str, tab: &str, body: Markup) -> Markup {
@@ -21,21 +24,106 @@ pub fn page(title: &str, tab: &str, body: Markup) -> Markup {
         html lang="en" {
             head {
                 meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1";
-                title { (title) " · countdown" }
-                link rel="stylesheet" href="/assets/style.css";
-                script src="/assets/htmx.min.js" defer {}
+                meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
+                meta name="theme-color" content="#0e1012";
+                title { (title) " · Countdown" }
+                link rel="stylesheet" href=(super::assets::url("style.css"));
+                script src=(super::assets::url("htmx.min.js")) defer {}
+                script src=(super::assets::url("app.js")) defer {}
+                script src=(super::assets::url("widgets.js")) defer {}
             }
             body hx-boost="true" {
-                nav {
-                    @for (path, label) in TABS {
-                        a href=(path) class=[(path == tab).then_some("on")] { (label) }
+                header.top {
+                    a.brand href="/" { span.mark { "▲" } "Countdown" }
+                    nav.tabs {
+                        @for (path, label, key) in TABS {
+                            a href=(path) class=[(path == tab).then_some("on")]
+                                title={ (label) " (G then " (key.to_uppercase()) ")" } { (label) }
+                        }
+                    }
+                    button.cmdk type="button" data-palette-open title="Command Bar (⌘K)" {
+                        span { "Search or Run" } kbd { "⌘K" }
                     }
                 }
                 main { (body) }
+                (dialogs())
             }
         }
     }
+}
+
+/// The command bar and the shortcut sheet; app.js drives both.
+fn dialogs() -> Markup {
+    let keys: [(&str, &str); 15] = [
+        ("⌘K", "Command Bar"),
+        ("N or /", "New Countdown"),
+        ("J / K or ↓ / ↑", "Select Next / Previous Card"),
+        ("Enter", "Open Selected"),
+        ("E", "Edit"),
+        ("Shift J / Shift K", "Move Card Down / Up"),
+        ("A", "Archive"),
+        ("#", "Move to Trash"),
+        ("U", "Undo"),
+        ("G then C, K, T, R, S", "Go to a Tab"),
+        ("Esc", "Close or Leave a Field"),
+        ("⌘Enter", "Save a Form"),
+        ("B", "Back to Countdowns"),
+        ("R", "Show / Hide the Syntax Reference"),
+        ("?", "This Sheet"),
+    ];
+    html! {
+        dialog #palette aria-label="Command Bar" {
+            input #palette-input type="text" autocomplete="off" spellcheck="false"
+                placeholder="Type a command, a countdown, or a new entry";
+            ul #palette-list role="listbox" {}
+            div.palette-foot { kbd { "↑↓" } " Move " kbd { "Enter" } " Run " kbd { "Esc" } " Close" }
+        }
+        dialog #shortcuts aria-label="Keyboard Shortcuts" {
+            h2 { "Keyboard Shortcuts" }
+            dl.keys { @for (key, what) in keys { dt { kbd { (key) } } dd { (what) } } }
+            form method="dialog" { button type="submit" { "Close" } }
+        }
+    }
+}
+
+/// "7 days before" as "7 Days Before"; small inner words stay lowercase.
+pub fn title_case(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, word) in text.split(' ').enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        let bare = word.trim_end_matches([',', '.']);
+        if i > 0 && SMALL_WORDS.contains(&bare) {
+            out.push_str(word);
+            continue;
+        }
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            out.extend(first.to_uppercase());
+            out.push_str(chars.as_str());
+        }
+    }
+    out
+}
+
+/// Alert offsets as typed: lead times only, the day-of alert implied,
+/// `!0` when it is off.
+pub fn alert_list_text(offsets: &[String]) -> String {
+    let mut items: Vec<&str> = offsets
+        .iter()
+        .map(String::as_str)
+        .filter(|o| *o != "0")
+        .collect();
+    if !offsets.iter().any(|o| o == "0") {
+        items.push("!0");
+    }
+    items.join(",")
+}
+
+/// An offset for people: "0" is "Day Of".
+pub fn offset_text(offset: &str) -> &str {
+    if offset == "0" { "Day Of" } else { offset }
 }
 
 /// An error line, or nothing.
@@ -49,8 +137,8 @@ pub fn error_line(error: Option<&str>) -> Markup {
 pub fn offsets_help() -> Markup {
     html! {
         span.help {
-            "Comma-separated, e.g. 30d,7d,1d,0. Units: m (minutes), h, d, w, "
-            "mo (months), y. Note: m is minutes here, but dcalc's +1m is a month."
+            "How long before the date to alert, e.g. 30d,7d,1d. An alert on the day "
+            "is automatic; add !0 to turn it off. Units: m (minutes), h, d, w, mo, y."
         }
     }
 }
@@ -87,11 +175,13 @@ pub fn when(target: &TargetView) -> Markup {
     }
 }
 
-/// The breakdown line ("2 months, 17 days"), unless it adds nothing.
+/// The breakdown line ("2 Months, 17 Days"), unless it adds nothing.
 pub fn breakdown(countdown: &Countdown) -> Markup {
     let text = &countdown.breakdown;
     html! {
-        @if !text.is_empty() && *text != countdown.text() { div.breakdown { (text) } }
+        @if !text.is_empty() && *text != countdown.text() {
+            div.breakdown { (title_case(text)) }
+        }
     }
 }
 
@@ -100,8 +190,9 @@ pub fn status_chip(alert: &AlertView) -> Markup {
     let channel = alert.channel.display_name();
     html! {
         span class={ "chip " (alert.status.as_str()) }
-            title={ (alert.label) " · " (channel) " · " (alert.fire_at_home) } {
-            (alert.offset)
+            title={ (title_case(&alert.label)) " · " (channel) " · " (alert.fire_at_home)
+                " · " (alert.status.label()) } {
+            (offset_text(&alert.offset))
         }
     }
 }

@@ -1,22 +1,26 @@
 //! Countdown cards, the quick-add form and its preview.
 
-use super::layout::{breakdown, error_line, status_chip, when};
+use super::layout::{breakdown, error_line, offset_text, status_chip, title_case, when};
 use crate::app::QuickAddPreview;
 use crate::view::EntryView;
 use maud::{Markup, html};
 
-/// One card: big number, breakdown, title, date, alert chips, color.
+/// One card: title, the big number, breakdown, date, alert chips, color.
 pub fn card(entry: &EntryView) -> Markup {
     let tint = entry.color.as_ref().map(|c| format!("--tint: {c}"));
     let countdown = &entry.countdown;
     html! {
-        a.card.past[countdown.past] href={ "/entries/" (entry.id) } style=[tint] {
-            div {
+        a.card.past[countdown.past] href={ "/entries/" (entry.id) } style=[tint]
+            data-id=(entry.id) draggable="false" {
+            div.card-top {
+                span.title { (entry.title) }
+                span.grip aria-hidden="true" title="Drag to Reorder" { "⠿" }
+            }
+            div.count {
                 span.num { (countdown.value) }
-                @if !countdown.unit.is_empty() { span.unit { (countdown.unit) } }
+                @if !countdown.unit.is_empty() { span.unit { (title_case(&countdown.unit)) } }
             }
             (breakdown(countdown))
-            div.title { (entry.title) }
             div.when { (when(&entry.target)) }
             @if !entry.alerts.is_empty() {
                 div.chips { @for alert in &entry.alerts { (status_chip(alert)) } }
@@ -25,33 +29,70 @@ pub fn card(entry: &EntryView) -> Markup {
     }
 }
 
-/// A grid of cards.
-pub fn cards(entries: &[EntryView]) -> Markup {
+/// A grid of cards. `sortable` lets them be dragged into a new order.
+pub fn cards(entries: &[EntryView], sortable: bool) -> Markup {
     html! {
-        div.cards { @for entry in entries { (card(entry)) } }
+        div.cards data-sortable[sortable] { @for entry in entries { (card(entry)) } }
     }
 }
 
-/// The quick-add form, with the live preview under it.
+/// The quick-add form, with the live preview and a short guide.
 pub fn quick_add(line: &str, error: Option<&str>) -> Markup {
     html! {
         form.quick method="post" action="/entries" {
-            input type="text" name="line" value=(line) autofocus
-                placeholder="Dentist recall 11/24/2026+90d @30d,7d #renewal"
-                hx-get="/preview" hx-trigger="input changed delay:250ms"
-                hx-target="#preview" autocomplete="off" aria-label="Quick add";
+            input #quick-add type="text" name="line" value=(line)
+                placeholder="Dentist 3/14 9am"
+                hx-get="/preview" hx-trigger="input changed delay:400ms"
+                hx-target="#preview" autocomplete="off" spellcheck="false"
+                enterkeyhint="done" aria-label="New Countdown" aria-describedby="preview";
             button type="submit" { "Add" }
         }
         div #preview .preview aria-live="polite" { (error_line(error)) }
     }
 }
 
+/// How to write a quick-add line.
+pub fn guide() -> Markup {
+    let rows: [(&str, &str); 6] = [
+        ("Lease end 12/1", "Name, Then Date"),
+        ("Call mom tm 6pm", "Tomorrow at 6 PM"),
+        ("Launch fri 9pm PST", "With a Time Zone"),
+        ("Renewal 1/5/27 @30d,7d", "Extra Alerts"),
+        ("Taxes 4/15 @!0", "No Day-Of Alert"),
+        ("Gym +90d #renewal", "Use a Template"),
+    ];
+    html! {
+        details.guide open {
+            summary { "Quick Add Guide" }
+            dl {
+                @for (example, meaning) in rows { dt { code { (example) } } dd { (meaning) } }
+            }
+            p.help { "You get an alert on the day by default." }
+        }
+    }
+}
+
 /// The live preview of a quick-add line.
 pub fn preview(p: &QuickAddPreview) -> Markup {
     html! {
-        strong { (p.title) } " — " (when(&p.target))
-        " · " (p.countdown.text())
-        @if let Some(template) = &p.template { " · #" (template.to_lowercase()) }
-        @if !p.offsets.is_empty() { " · alerts " (p.offsets.join(", ")) }
+        div.ok {
+            strong { (p.title) } span.sep { "→" } (when(&p.target))
+            span.sep { "·" } (title_case(&p.countdown.text()))
+            @if let Some(template) = &p.template { span.sep { "·" } "#" (template.to_lowercase()) }
+            @if !p.offsets.is_empty() {
+                span.sep { "·" } "Alerts "
+                (p.offsets.iter().map(|o| offset_text(o)).collect::<Vec<_>>().join(", "))
+            }
+        }
+    }
+}
+
+/// Shown while the line has no date yet.
+pub fn preview_hint() -> Markup {
+    html! {
+        div.hint {
+            "Add a date after the name, like " code { "12/25" } ", " code { "next fri" }
+            " or " code { "+30d" } ". Press Enter to save."
+        }
     }
 }

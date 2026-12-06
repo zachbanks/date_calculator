@@ -5,6 +5,7 @@ mod calendar;
 mod error;
 mod input;
 mod notify;
+mod order;
 mod types;
 
 pub use error::{AppError, AppResult};
@@ -92,6 +93,11 @@ impl App {
     }
 
     // ----- settings -----
+
+    /// The home time zone from Settings.
+    pub fn home_zone(&self) -> AppResult<chrono_tz::Tz> {
+        Ok(self.db().settings()?.home_zone)
+    }
 
     pub fn settings_view(&self) -> AppResult<SettingsView> {
         let s = self.db().settings()?;
@@ -257,7 +263,7 @@ impl App {
             .collect::<AppResult<Vec<_>>>()?;
         views.sort_by_key(|v| v.target.instant);
         match state {
-            EntryState::Active => {}
+            EntryState::Active => order::apply(&db, &mut views)?,
             EntryState::Trashed => views.sort_by_key(|v| std::cmp::Reverse(v.trashed_at)),
             _ => views.reverse(),
         }

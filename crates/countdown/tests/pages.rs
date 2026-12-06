@@ -27,7 +27,7 @@ async fn templates_page_lists_the_starters_and_the_default() {
             "{name}: {html}"
         );
     }
-    assert!(html.contains("90d,60d,30d,7d,0"), "{html}");
+    assert!(html.contains("90d,60d,30d,7d\""), "{html}");
     assert!(html.contains("m (minutes)"), "offset help: {html}");
 }
 

@@ -171,6 +171,18 @@ pub enum AlertStatus {
 }
 
 impl AlertStatus {
+    /// For people: "Pending", "Sent Late".
+    pub fn label(self) -> &'static str {
+        match self {
+            AlertStatus::Pending => "Pending",
+            AlertStatus::Sent => "Sent",
+            AlertStatus::LateSent => "Sent Late",
+            AlertStatus::Missed => "Missed",
+            AlertStatus::Failed => "Failed",
+            AlertStatus::Skipped => "Skipped",
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             AlertStatus::Pending => "pending",

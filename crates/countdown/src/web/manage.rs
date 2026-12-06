@@ -1,8 +1,8 @@
 //! The Templates and Settings pages.
 
 use super::layout::{
-    blank_none, channel_list, channels_field, choice, error_line, offsets_help, page, text_field,
-    yes_no,
+    alert_list_text, blank_none, channel_list, channels_field, choice, error_line, offsets_help,
+    page, text_field, yes_no,
 };
 use super::{AppState, WebResult, notify, rerender};
 use crate::app::{AppResult, SettingsInput, TemplateInput, TemplateView};
@@ -29,7 +29,7 @@ impl TemplateForm {
     fn from_view(template: &TemplateView) -> TemplateForm {
         TemplateForm {
             name: template.name.clone(),
-            offsets: template.offsets.join(","),
+            offsets: alert_list_text(&template.offsets),
             channels: template
                 .channels
                 .as_deref()
@@ -113,15 +113,19 @@ fn templates_page(templates: &[TemplateView], new: &TemplateForm, error: Option<
         "Templates",
         "/templates",
         html! {
-            h1 { "Templates" }
+            div.list-head { h1 { "Templates" } }
             (error_line(error))
             p.help {
                 "Entries without a #template use the default. Changing a template "
                 "re-plans the alerts of every entry that uses it."
             }
-            @for template in templates { (template_section(template)) }
-            h2 { "New template" }
-            (template_form("/templates", new, "Create"))
+            div.panel-grid {
+                @for template in templates { (template_section(template)) }
+                section.panel {
+                    h2 { "New Template" }
+                    (template_form("/templates", new, "Create"))
+                }
+            }
         },
     )
 }
@@ -129,15 +133,17 @@ fn templates_page(templates: &[TemplateView], new: &TemplateForm, error: Option<
 fn template_section(template: &TemplateView) -> Markup {
     let base = format!("/templates/{}", template.id);
     html! {
-        h2 { (template.name) @if template.is_default { " · default" } }
-        (template_form(&base, &TemplateForm::from_view(template), "Save"))
-        @if !template.is_default {
-            div.row {
-                form method="post" action={ (base) "/default" } {
-                    button.plain type="submit" { "Make default" }
-                }
-                form method="post" action={ (base) "/delete" } {
-                    button.danger type="submit" { "Delete" }
+        section.panel {
+            h2 { (template.name) @if template.is_default { " " span.chip.sent { "Default" } } }
+            (template_form(&base, &TemplateForm::from_view(template), "Save"))
+            @if !template.is_default {
+                div.row.actions {
+                    form method="post" action={ (base) "/default" } {
+                        button.plain.small type="submit" { "Make Default" }
+                    }
+                    form method="post" action={ (base) "/delete" } {
+                        button.danger.small type="submit" { "Delete" }
+                    }
                 }
             }
         }
@@ -148,13 +154,16 @@ fn template_form(action: &str, form: &TemplateForm, submit: &str) -> Markup {
     html! {
         form.stack method="post" action=(action) {
             (text_field("Name", "name", &form.name, ""))
-            (text_field("Alert offsets", "offsets", &form.offsets, ""))
+            (text_field("Alerts", "offsets", &form.offsets, "30d,7d,1d"))
             (offsets_help())
-            (text_field("Channels", "channels", &form.channels, "from settings"))
-            span.help { "ha, pushover, or none. Blank uses the default channels from Settings." }
-            (text_field("Color", "color", &form.color, "#3b6fe0"))
-            (choice("priority", "Priority", &form.priority, &[("normal", "Normal"), ("high", "High")]))
-            (choice("repeats", "Repeat yearly", &form.repeats, &[("no", "No"), ("yes", "Yes")]))
+            (text_field("Channels", "channels", &form.channels, "From Settings"))
+            span.help { "ha, pushover, both (ha,pushover) or none. Blank uses Settings." }
+            div.two {
+                (text_field("Color", "color", &form.color, "#e0a526"))
+                (choice("priority", "Priority", &form.priority,
+                    &[("normal", "Normal"), ("high", "High")]))
+            }
+            (choice("repeats", "Repeat Yearly", &form.repeats, &[("no", "No"), ("yes", "Yes")]))
             button type="submit" { (submit) }
         }
     }
@@ -222,8 +231,8 @@ fn settings_page(form: &SettingsForm, error: Option<&str>, sections: &Markup) ->
         "Settings",
         "/settings",
         html! {
-            h1 { "Settings" }
-            div.settings-grid {
+            div.list-head { h1 { "Settings" } }
+            div.panel-grid {
                 section.panel {
                     h2 { "General" }
                     (error_line(error))
