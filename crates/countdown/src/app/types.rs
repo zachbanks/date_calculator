@@ -47,6 +47,9 @@ pub struct EntryInput {
     /// The older yes/no form of `repeat`: `true` is every year.
     #[serde(default, deserialize_with = "nullable")]
     pub repeats_yearly: Option<Option<bool>>,
+    /// The group shown on the board; "" or `null` is ungrouped.
+    #[serde(default, deserialize_with = "nullable")]
+    pub group: Option<Option<String>>,
 }
 
 /// Fields to create or change a template.
@@ -141,6 +144,7 @@ pub struct QuickAddPreview {
     pub target: TargetView,
     pub countdown: Countdown,
     pub template: Option<String>,
+    pub group: Option<String>,
     pub offsets: Vec<String>,
     pub channels: Vec<Channel>,
     pub alerts: Vec<AlertView>,

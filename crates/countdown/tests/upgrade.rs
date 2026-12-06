@@ -16,6 +16,7 @@ fn downgrade(h: &Harness) {
          ALTER TABLE entries ADD COLUMN repeats_yearly INTEGER;
          ALTER TABLE entries DROP COLUMN repeat;
          ALTER TABLE entries DROP COLUMN current_local;
+         ALTER TABLE entries DROP COLUMN group_name;
          ALTER TABLE templates ADD COLUMN repeats_yearly INTEGER NOT NULL DEFAULT 0;
          ALTER TABLE templates DROP COLUMN repeat;
          PRAGMA user_version = 1;",

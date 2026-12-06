@@ -124,12 +124,13 @@ pub struct RawEntry {
     created_at: String,
     updated_at: String,
     trashed_at: Option<String>,
+    group: Option<String>,
 }
 
 impl RawEntry {
     pub const COLS: &str = "id, title, date_text, target_local, has_time, zone, note, urls,
         template_id, color, offsets, channels, priority, repeat, occurrence, state,
-        created_at, updated_at, trashed_at, current_local";
+        created_at, updated_at, trashed_at, current_local, group_name";
 
     pub fn from_row(r: &Row) -> rusqlite::Result<RawEntry> {
         Ok(RawEntry {
@@ -153,6 +154,7 @@ impl RawEntry {
             updated_at: r.get(17)?,
             trashed_at: r.get(18)?,
             current_local: r.get(19)?,
+            group: r.get(20)?,
         })
     }
 
@@ -186,6 +188,7 @@ impl RawEntry {
                     .transpose(),
             )?,
             repeat: self.repeat.as_deref().map(parse_repeat).transpose()?,
+            group: self.group,
             occurrence: self.occurrence,
             state: corrupt(self.state.parse::<EntryState>())?,
             created_at: parse_ts(&self.created_at)?,

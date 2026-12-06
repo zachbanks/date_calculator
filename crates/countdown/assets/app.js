@@ -79,10 +79,10 @@
     if (!sibling) return;
     grid.insertBefore(card, delta < 0 ? sibling : sibling.nextElementSibling);
     card.scrollIntoView({ block: "nearest" });
-    void saveOrder(grid);
+    void saveOrder();
   }
-  async function saveOrder(grid) {
-    const ids = $$(".card", grid).map((c) => c.dataset["id"]).join(",");
+  async function saveOrder() {
+    const ids = $$(".cards[data-sortable] .card").map((c) => c.dataset["id"]).join(",");
     await post("/cards/order", { ids });
   }
   function onPointerDown(e) {
@@ -130,7 +130,7 @@
     document.body.classList.remove("is-dragging");
     if (!moving) return;
     card.addEventListener("click", (ev) => ev.preventDefault(), { once: true, capture: true });
-    void saveOrder(grid);
+    void saveOrder();
   }
   function installCards() {
     document.addEventListener("pointerdown", onPointerDown);

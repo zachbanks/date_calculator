@@ -95,6 +95,8 @@ ALTER TABLE templates ADD COLUMN repeat TEXT NOT NULL DEFAULT '';
 UPDATE templates SET repeat = '1y' WHERE repeats_yearly = 1;
 ALTER TABLE templates DROP COLUMN repeats_yearly;
 "#,
+    // Groups: a name entries are collected under on the board.
+    "ALTER TABLE entries ADD COLUMN group_name TEXT;",
 ];
 
 /// A store error, already worded for the user where it matters.
@@ -312,15 +314,26 @@ impl Store {
         raw.into_iter().map(RawEntry::parse).collect()
     }
 
+    /// Every group name in use outside the trash, A to Z.
+    pub fn group_names(&self) -> StoreResult<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT group_name FROM entries
+             WHERE group_name IS NOT NULL AND state != 'trashed'
+             ORDER BY group_name COLLATE NOCASE",
+        )?;
+        let names = stmt.query_map([], |r| r.get(0))?;
+        Ok(names.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Inserts (id 0) or updates an entry. Returns its id.
     pub fn save_entry(&self, e: &Entry) -> StoreResult<i64> {
         let urls = serde_json::to_string(&e.urls).expect("strings serialize");
         self.conn.execute(
             "INSERT INTO entries (id, title, date_text, target_local, current_local, has_time,
              zone, note, urls, template_id, color, offsets, channels, priority, repeat,
-             occurrence, state, created_at, updated_at, trashed_at)
+             occurrence, state, created_at, updated_at, trashed_at, group_name)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-             ?17, ?18, ?19, ?20)
+             ?17, ?18, ?19, ?20, ?21)
              ON CONFLICT(id) DO UPDATE SET title = excluded.title,
              date_text = excluded.date_text, target_local = excluded.target_local,
              current_local = excluded.current_local,
@@ -330,7 +343,7 @@ impl Store {
              channels = excluded.channels, priority = excluded.priority,
              repeat = excluded.repeat, occurrence = excluded.occurrence,
              state = excluded.state, updated_at = excluded.updated_at,
-             trashed_at = excluded.trashed_at",
+             trashed_at = excluded.trashed_at, group_name = excluded.group_name",
             params![
                 (e.id != 0).then_some(e.id),
                 e.title,
@@ -352,6 +365,7 @@ impl Store {
                 ts(e.created_at),
                 ts(e.updated_at),
                 e.trashed_at.map(ts),
+                e.group,
             ],
         )?;
         Ok(self.saved_id(e.id))

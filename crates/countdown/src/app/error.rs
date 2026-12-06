@@ -55,6 +55,7 @@ impl From<QuickAddError> for AppError {
             QuickAddError::BadOffsets(_) => "invalid_offsets",
             QuickAddError::BadRepeat(_) => "invalid_repeat",
             QuickAddError::BadTemplate => "invalid_template",
+            QuickAddError::BadGroup => "invalid_group",
         };
         let incomplete = matches!(e, QuickAddError::NoTitle | QuickAddError::NoDate(_));
         AppError {

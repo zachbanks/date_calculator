@@ -2,7 +2,7 @@
 //! Trash, and the command bar's entry list.
 
 use super::cards::{
-    cards, guide, preview as preview_line, preview_hint, quick_add as quick_add_form,
+    cards, grouped_cards, guide, preview as preview_line, preview_hint, quick_add as quick_add_form,
 };
 use super::layout::{error_line, page, title_case};
 use super::{AppState, WebError, WebResult, rerender};
@@ -63,7 +63,7 @@ impl Lists {
                     p.help { "Type a name and a date in New Countdown, or press N." }
                 }
             }
-            (cards(&self.active, self.sort == CardSort::Custom))
+            (grouped_cards(&self.active, self.sort == CardSort::Custom))
             @if !self.done.is_empty() {
                 h2.section-label { "Done" }
                 (cards(&self.done, false))

@@ -255,6 +255,11 @@ impl App {
         ))
     }
 
+    /// Every group name in use outside the trash, A to Z.
+    pub fn group_names(&self) -> AppResult<Vec<String>> {
+        Ok(self.db().group_names()?)
+    }
+
     /// Entries in `state`. Active ones are soonest first; trashed ones
     /// most recently trashed first; the rest most recent first.
     pub fn entries(&self, state: EntryState) -> AppResult<Vec<EntryView>> {
@@ -408,6 +413,7 @@ impl App {
             target: TargetView::new(&target, settings.home_zone),
             countdown: countdown(&target, settings.home_zone, now),
             template: eff.template_name.clone(),
+            group: entry.group.clone(),
             offsets: eff.offsets.iter().map(ToString::to_string).collect(),
             channels: eff.channels.clone(),
             alerts,

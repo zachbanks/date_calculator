@@ -142,6 +142,7 @@ fn downgrade_to_v2(h: &Harness) {
          UPDATE entries SET repeats_yearly = CASE repeat WHEN '1y' THEN 1 WHEN '' THEN 0 END;
          ALTER TABLE entries DROP COLUMN repeat;
          ALTER TABLE entries DROP COLUMN current_local;
+         ALTER TABLE entries DROP COLUMN group_name;
          ALTER TABLE templates ADD COLUMN repeats_yearly INTEGER NOT NULL DEFAULT 0;
          ALTER TABLE templates DROP COLUMN repeat;
          PRAGMA user_version = 2;",

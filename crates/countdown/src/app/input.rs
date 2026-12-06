@@ -31,6 +31,19 @@ fn repeat(text: &str) -> AppResult<Option<Repeat>> {
         })
 }
 
+/// The longest group name, in characters.
+const GROUP_MAX: usize = 40;
+
+/// A group name as typed: trimmed; blank is ungrouped.
+fn group(text: Option<String>) -> AppResult<Option<String>> {
+    let name = text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    if name.as_ref().is_some_and(|n| n.chars().count() > GROUP_MAX) {
+        let message = format!("a group name can be at most {GROUP_MAX} characters");
+        return Err(AppError::new("invalid_group", message));
+    }
+    Ok(name)
+}
+
 /// The older yes/no repeat.
 fn yearly(yes: bool) -> Option<Repeat> {
     yes.then_some(Repeat::YEARLY)
@@ -100,6 +113,7 @@ pub fn new_entry(
         offsets,
         template,
         repeat,
+        group,
     } = parse_input(input, reference)?;
     let template_id = match template {
         Some(name) => Some(find_template(db, &name)?.id),
@@ -121,6 +135,7 @@ pub fn new_entry(
         channels: None,
         priority: None,
         repeat: repeat.map(Some),
+        group,
         occurrence: 0,
         state: EntryState::Active,
         created_at: now,
@@ -144,6 +159,7 @@ fn parse_input(input: &EntryInput, reference: NaiveDateTime) -> AppResult<QuickA
         offsets: None,
         template: None,
         repeat: None,
+        group: None,
     })
 }
 
@@ -171,6 +187,9 @@ pub fn apply_entry_input(
     }
     if let Some(note) = input.note.take() {
         entry.note = note.trim().to_string();
+    }
+    if let Some(value) = input.group.take() {
+        entry.group = group(value)?;
     }
     if let Some(urls) = input.urls.take() {
         entry.urls = urls

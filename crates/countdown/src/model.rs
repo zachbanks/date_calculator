@@ -281,6 +281,8 @@ pub struct Entry {
     pub priority: Option<Priority>,
     /// `None` follows the template; `Some(None)` never repeats.
     pub repeat: Option<Option<Repeat>>,
+    /// The group it is shown in on the board; `None` is ungrouped.
+    pub group: Option<String>,
     /// How many times the entry has moved to a new occurrence. Alerts
     /// belong to one occurrence.
     pub occurrence: u32,

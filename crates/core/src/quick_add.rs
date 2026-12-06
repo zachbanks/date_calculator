@@ -10,8 +10,8 @@
 //!    is the title, everything after it is the date.
 //! 3. Options, at the end: `@<offsets>` (alert offsets, see
 //!    [`crate::alert::parse_alert_list`]; the day-of alert is implied),
-//!    `*<repeat>` (see [`crate::repeat`]: `*2w`, `*monthly`) and
-//!    `#<template>`. A bare `@` is still dcalc's time connector
+//!    `*<repeat>` (see [`crate::repeat`]: `*2w`, `*monthly`),
+//!    `/<group>` and `#<template>`. A bare `@` is still dcalc's time connector
 //!    (`td @ 9am`), not an option.
 
 use crate::alert::{AlertOffset, AlertOffsetError, parse_alert_list};
@@ -33,6 +33,8 @@ pub struct QuickAdd {
     pub template: Option<String>,
     /// `*` repeat, if one was given.
     pub repeat: Option<Repeat>,
+    /// `/` group name, if one was given.
+    pub group: Option<String>,
 }
 
 /// Why a quick-add line couldn't be read.
@@ -52,6 +54,9 @@ pub enum QuickAddError {
     /// `#` with no name, or a name with characters other than letters,
     /// digits, `-` and `_`.
     BadTemplate,
+    /// `/` with no name, or a name with characters other than letters,
+    /// digits, `-` and `_`.
+    BadGroup,
 }
 
 impl fmt::Display for QuickAddError {
@@ -68,6 +73,9 @@ impl fmt::Display for QuickAddError {
             QuickAddError::BadRepeat(e) => write!(f, "{e}"),
             QuickAddError::BadTemplate => {
                 write!(f, "a template name needs letters, digits, - or _ after #")
+            }
+            QuickAddError::BadGroup => {
+                write!(f, "a group name needs letters, digits, - or _ after /")
             }
         }
     }
@@ -86,6 +94,7 @@ pub fn parse_quick_add(
         offsets,
         template,
         repeat,
+        group,
     } = split_options(line)?;
 
     let (title, date_text, target) = match body.split_once(';') {
@@ -111,6 +120,7 @@ pub fn parse_quick_add(
         offsets,
         template,
         repeat,
+        group,
     })
 }
 
@@ -120,6 +130,15 @@ struct Options {
     offsets: Option<Vec<AlertOffset>>,
     template: Option<String>,
     repeat: Option<Repeat>,
+    group: Option<String>,
+}
+
+/// A `#template` or `/group` name: letters, digits, `-` and `_`.
+fn is_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Strips trailing `@offsets`, `*repeat` and `#template` words off the line.
@@ -128,6 +147,7 @@ fn split_options(line: &str) -> Result<Options, QuickAddError> {
     let mut raw_offsets: Option<Vec<&str>> = None;
     let mut template = None;
     let mut repeat = None;
+    let mut group = None;
 
     while let Some(&last) = words.last() {
         if let Some(list) = last.strip_prefix('@').filter(|l| !l.is_empty()) {
@@ -135,14 +155,15 @@ fn split_options(line: &str) -> Result<Options, QuickAddError> {
         } else if let Some(text) = last.strip_prefix('*') {
             repeat = Some(text.parse().map_err(QuickAddError::BadRepeat)?);
         } else if let Some(name) = last.strip_prefix('#') {
-            let valid = !name.is_empty()
-                && name
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || c == '-' || c == '_');
-            if !valid {
+            if !is_name(name) {
                 return Err(QuickAddError::BadTemplate);
             }
             template = Some(name.to_string());
+        } else if let Some(name) = last.strip_prefix('/') {
+            if !is_name(name) {
+                return Err(QuickAddError::BadGroup);
+            }
+            group = Some(name.to_string());
         } else {
             break;
         }
@@ -159,6 +180,7 @@ fn split_options(line: &str) -> Result<Options, QuickAddError> {
         offsets,
         template,
         repeat,
+        group,
     })
 }
 

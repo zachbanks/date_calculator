@@ -405,7 +405,7 @@ replaces it, and the old one stops working.
 ### Quick add
 
 One line makes an entry: a title, then a date in dcalc syntax, then
-optional alert offsets, a repeat and a template. The preview waits for
+optional alert offsets, a repeat, a group and a template. The preview waits for
 a date before it shows an error.
 
 ```
@@ -414,6 +414,7 @@ Call mom next fri at 2pm
 Launch stream 7/20 9pm PST @1h
 Taxes 4/15 @!0       # no alert on the day
 Rent 1/1 *1mo        # repeats every month
+Oil change 8/1 /Car  # in the Car group
 Thing; 12/1          # ";" forces the split between title and date
 Standup tom 0900     # 9 AM tomorrow
 ```
@@ -434,6 +435,18 @@ back to the 31st after. Templates can repeat too; an entry's own Repeat
 wins over its template's. The API takes `repeat` ("2w"; "" never; null
 follows the template) and returns `repeat` and `repeat_text`; the older
 `repeats_yearly` still works.
+
+### Groups
+
+A group collects entries under one name, like a folder. The board
+shows entries with no group first, then each group A to Z as its own
+bordered section with a count. Put an entry in a group with `/Car` in
+quick add (letters, digits, `-` and `_`) or the Group field on the
+entry page, which suggests the names in use. A blank Group takes the
+entry out. Names can have spaces in the Group field and be up to 40
+characters. Each entry is in at most one group. In Custom sort, drag
+cards within their group. The API takes and returns `group` ("" or
+null is no group).
 
 ### Alert offsets
 
