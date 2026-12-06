@@ -1,6 +1,7 @@
 //! The countdown application: every operation the API performs, plus the
 //! scheduler tick. Time comes only from the injected clock.
 
+mod appearance;
 mod calendar;
 mod error;
 mod input;
@@ -9,6 +10,7 @@ mod order;
 mod tick;
 mod types;
 
+pub use appearance::SYSTEM_THEME;
 pub use error::{AppError, AppResult};
 pub use notify::{NotifyInput, NotifyView, SecretChange, Source};
 pub use order::CardSort;

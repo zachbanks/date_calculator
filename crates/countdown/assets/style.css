@@ -1,11 +1,14 @@
 /* countdown: a dense, keyboard-first board. Mono for numbers and chrome,
-   the system sans for reading. Dark by default, light when asked. */
+   Inter for reading. Follows the system's light or dark setting; a
+   chosen theme (/theme.css, loaded after this file) overrides the colours. */
+@font-face { font-family: "Inter"; src: url("/assets/InterVariable.woff2") format("woff2");
+             font-weight: 100 900; font-style: normal; font-display: swap; }
 :root {
   --bg: #0e1012; --panel: #15181b; --panel-2: #1b1f23; --fg: #e6e8ea;
   --muted: #8a9096; --line: #262b30; --accent: #e0a526; --accent-fg: #14110a;
   --ok: #6fbf73; --bad: #ef6b5b; --radius: 6px;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -253,6 +256,20 @@ form.stack > button { justify-self: start; }
 .clock-zulu-label { font-size: .68rem; letter-spacing: .1em; border: 1px solid var(--line);
                     border-radius: 3px; padding: 0 .3rem; margin-right: .45rem; }
 .clock-zulu { color: var(--fg); }
+[data-copy-live] { cursor: copy; position: relative; }
+[data-copy-live]:hover { color: var(--accent); }
+[data-copy-live].copied::after { content: "Copied"; position: absolute; left: 0; top: 100%; margin-top: .2rem;
+  font: 600 .68rem/1 var(--mono); letter-spacing: .08em; color: var(--accent-fg); background: var(--accent);
+  padding: .2rem .4rem; border-radius: 4px; white-space: nowrap; z-index: 2; }
+.clock-date.copied::after { left: 100%; top: .15rem; margin: 0 0 0 .5rem; }
+.clock-date { width: fit-content; }
+.clock-mode { margin-left: .6rem; font-size: .68rem; padding: .05rem .4rem; }
+.themes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.themes button { display: inline-flex; align-items: center; gap: .45rem; background: var(--panel-2);
+                 color: var(--fg); border: 1px solid var(--line); }
+.themes button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.swatch { width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid var(--line);
+          background: linear-gradient(135deg, var(--sw-bg) 50%, var(--sw-accent) 50%); }
 
 /* ----- calculator ----- */
 .calc-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }

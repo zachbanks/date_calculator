@@ -30,6 +30,7 @@ pub fn page(title: &str, tab: &str, body: Markup) -> Markup {
                 link rel="icon" type="image/svg+xml" href=(super::assets::url("favicon.svg"));
                 link rel="apple-touch-icon" href=(super::assets::url("apple-touch-icon.png"));
                 link rel="stylesheet" href=(super::assets::url("style.css"));
+                link rel="stylesheet" href="/theme.css";
                 script src=(super::assets::url("htmx.min.js")) defer {}
                 script src=(super::assets::url("app.js")) defer {}
             }

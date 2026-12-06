@@ -13,6 +13,7 @@ mod layout;
 mod lists;
 mod manage;
 mod notify;
+mod theme;
 
 use crate::api::http_status;
 use crate::app::{App, AppError, AppResult};
@@ -57,6 +58,9 @@ pub fn routes(app: AppState) -> Router {
         .route("/assets/icon.svg", get(assets::icon))
         .route("/assets/favicon.svg", get(assets::favicon))
         .route("/assets/apple-touch-icon.png", get(assets::touch_icon))
+        .route("/assets/InterVariable.woff2", get(assets::inter))
+        .route("/theme.css", get(theme::css))
+        .route("/settings/theme", post(theme::save))
         .with_state(app)
 }
 

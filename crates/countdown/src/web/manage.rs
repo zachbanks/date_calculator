@@ -202,6 +202,7 @@ pub fn settings_markup(
         None => (&saved, None),
     };
     let sections = html! {
+        (super::theme::section(&app.theme()?))
         (notify::section(&app.notify_view()?, notify_error))
         (super::calendar::section(&app.config.public_url, &app.calendar_token()?))
     };

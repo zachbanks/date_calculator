@@ -203,6 +203,9 @@
     for (const ch of haystack) if (ch === query[matched]) matched++;
     return matched === query.length ? 1 : 0;
   }
+  function shownText(pieces) {
+    return pieces.map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean).reduce((text, p) => !text ? p : p.startsWith(":") ? text + p : `${text} ${p}`, "");
+  }
 
   // src/forms.ts
   function fieldFor(picker) {
@@ -547,6 +550,12 @@
 
   // src/main.ts
   var COPIED_MS = 1500;
+  function copyLive(el) {
+    const pieces = el.children.length ? [...el.children].map((c) => c.textContent ?? "") : [el.textContent ?? ""];
+    void navigator.clipboard?.writeText(shownText(pieces));
+    el.classList.add("copied");
+    setTimeout(() => el.classList.remove("copied"), COPIED_MS);
+  }
   function installMarkupHooks() {
     document.addEventListener("click", (e) => {
       if (closest(e.target, "[data-palette-open]")) togglePalette();
@@ -558,8 +567,10 @@
         copy.textContent = "Copied";
         setTimeout(() => copy.textContent = label, COPIED_MS);
       }
-      const face = closest(e.target, ".clock-face");
-      const clock = face?.closest(".clock");
+      const live = closest(e.target, "[data-copy-live]");
+      if (live) copyLive(live);
+      const mode = closest(e.target, ".clock-mode");
+      const clock = mode?.closest(".clock");
       if (clock) toggleTwelveHour(clock);
     });
     document.addEventListener("submit", (e) => {

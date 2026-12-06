@@ -171,6 +171,24 @@ async fn the_countdowns_page_has_a_live_clock() {
 }
 
 #[tokio::test]
+async fn clicking_the_clock_time_or_date_copies_it() {
+    let h = Harness::new();
+    let html = h.html("/").await;
+    assert!(
+        html.contains("class=\"clock-face\" data-copy-live title=\"Click to Copy the Time\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("class=\"clock-date\" data-copy-live title=\"Click to Copy the Date\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("class=\"clock-mode plain small\""),
+        "12/24 is its own button: {html}"
+    );
+}
+
+#[tokio::test]
 async fn the_clock_shows_the_next_event() {
     let h = Harness::new();
     h.add("Later 12/1/2026").await;

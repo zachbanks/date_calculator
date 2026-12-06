@@ -8,7 +8,14 @@ import {
   textToIso,
   utcOffset,
   withPickedDate,
+  shownText,
 } from "../src/format.ts";
+
+test("shownText joins the clock face as it reads", () => {
+  assert.equal(shownText(["14:32", ":07", ""]), "14:32:07");
+  assert.equal(shownText(["2:32", ":07", "PM"]), "2:32:07 PM");
+  assert.equal(shownText(["  Sunday, December 6,\n 2026 "]), "Sunday, December 6, 2026");
+});
 
 test("durationParts splits seconds into days, hours, minutes, seconds", () => {
   assert.deepEqual(durationParts(0), [0, 0, 0, 0]);

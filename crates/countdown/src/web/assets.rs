@@ -16,6 +16,8 @@ const ICON_SVG: &str = include_str!("../../assets/icon.svg");
 const FAVICON_SVG: &str = include_str!("../../assets/favicon.svg");
 /// `icon.svg` rendered at 180 px with square corners (iOS rounds them).
 const TOUCH_ICON: &[u8] = include_bytes!("../../assets/apple-touch-icon.png");
+/// Inter, variable weight (SIL Open Font License; see `assets/fonts`).
+const INTER: &[u8] = include_bytes!("../../assets/fonts/InterVariable.woff2");
 
 /// One hash over every asset: 12 hex digits of 64-bit FNV-1a.
 static VERSION: LazyLock<String> = LazyLock::new(|| {
@@ -65,6 +67,18 @@ pub async fn favicon() -> impl IntoResponse {
 /// `GET /assets/apple-touch-icon.png`.
 pub async fn touch_icon() -> impl IntoResponse {
     asset("image/png", TOUCH_ICON)
+}
+
+/// `GET /assets/InterVariable.woff2`. Its URL is fixed (style.css names
+/// it), so it is cached for a day, not forever.
+pub async fn inter() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        INTER,
+    )
 }
 
 fn asset(content_type: &'static str, body: &'static [u8]) -> impl IntoResponse {

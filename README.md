@@ -354,7 +354,8 @@ needs the token.
 - **Countdowns:** a live clock (home zone, UTC offset, Zulu time, day
   of the year, ISO week, and the next event counting down), a quick-add
   field with a live preview, then one card per entry: the title, then
-  the days in large type. Sort them Soonest first, Latest first, or in
+  the days in large type. Click the clock's time or date to copy it;
+  12 / 24 switches the hour style. Sort them Soonest first, Latest first, or in
   a Custom order you set by dragging (or with Shift J / Shift K). The
   custom order is kept while a date sort is chosen. Done entries are
   listed below. The cards reload every minute.
@@ -366,8 +367,11 @@ needs the token.
   is kept). Syntax Reference (or R) shows and hides the syntax sheet.
 - **Templates:** edit, create, delete, or make a template the default.
 - **Trash:** deleted and archived entries. Open one to restore it.
-- **Settings:** home zone, alert time, default channels, notifications
-  and the calendar feed.
+- **Settings:** theme (System follows the device; Light, Dark, One
+  Dark, Tokyo Night), home zone, alert time, default channels,
+  notifications and the calendar feed. A theme is one CSS file in
+  `crates/countdown/assets/themes/` plus a row in `src/web/theme.rs`.
+  Text is set in Inter (bundled, SIL Open Font License).
 
 The UI is keyboard-first. Cmd-K (Ctrl-K) opens the command bar: jump to
 a countdown or tab, run a command, or quick-add the typed line. Press ?

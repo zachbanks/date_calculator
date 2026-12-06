@@ -1,0 +1,6 @@
+/* Light: the system light colours, chosen outright. */
+:root {
+  --bg: #f3f4f5; --panel: #ffffff; --panel-2: #f7f8f9; --fg: #16191c;
+  --muted: #5f666d; --line: #dde0e3; --accent: #b7800f; --accent-fg: #fff;
+  --ok: #2f8a3a; --bad: #c4352b; color-scheme: light;
+}

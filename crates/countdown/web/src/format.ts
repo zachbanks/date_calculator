@@ -78,3 +78,14 @@ export function score(text: string, query: string): number {
   for (const ch of haystack) if (ch === query[matched]) matched++;
   return matched === query.length ? 1 : 0;
 }
+
+/**
+ * The text of a shown value made of pieces, as it reads: ":07" joins the
+ * piece before it, other pieces get one space ("2:32:07 PM").
+ */
+export function shownText(pieces: string[]): string {
+  return pieces
+    .map((p) => p.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .reduce((text, p) => (!text ? p : p.startsWith(":") ? text + p : `${text} ${p}`), "");
+}
