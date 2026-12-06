@@ -9,6 +9,7 @@ mod entry;
 mod layout;
 mod lists;
 mod manage;
+mod notify;
 
 use crate::api::http_status;
 use crate::app::{App, AppError, AppResult};
@@ -38,6 +39,8 @@ pub fn routes(app: AppState) -> Router {
             "/settings",
             get(manage::settings).post(manage::save_settings),
         )
+        .route("/settings/notifications", post(notify::save))
+        .route("/settings/notifications/test/{channel}", post(notify::test))
         .route("/calculator", get(calc::calculator))
         .route("/calculator/result", get(calc::result))
         .route("/assets/style.css", get(style))

@@ -10,6 +10,7 @@ pub use rows::ts;
 use rows::{RawAlert, RawEntry, RawTemplate, corrupt, local_text, opt_ts};
 use rusqlite::{Connection, OptionalExtension, params};
 
+mod notify;
 mod rows;
 use std::path::Path;
 

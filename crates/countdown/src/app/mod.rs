@@ -3,9 +3,11 @@
 
 mod error;
 mod input;
+mod notify;
 mod types;
 
 pub use error::{AppError, AppResult};
+pub use notify::{NotifyInput, NotifyView, SecretChange, Source};
 pub use types::{
     EntryInput, ParseInput, ParseResult, QuickAddPreview, SettingsInput, SettingsView,
     TemplateInput, TemplateView,
@@ -17,7 +19,7 @@ use crate::schedule::{
     self, Due, TRASH_KEEP, advance_occurrence, classify, effective, plan, record_outcome, refresh,
     refresh_all,
 };
-use crate::sender::{SendOutcome, Senders};
+use crate::sender::{NotifyConfig, SendOutcome, Senders};
 use crate::store::Store;
 use crate::view::{AlertView, EntryView, TargetView, countdown};
 use chrono::{DateTime, NaiveDateTime, NaiveTime, Utc};
@@ -28,7 +30,7 @@ use datekit_core::zone::ZoneTable;
 use input::{
     apply_entry_input, apply_template_input, ensure_unique_name, new_entry, settings_channels,
 };
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use tokio::sync::Notify;
 
 /// Server configuration that isn't stored in the database.
@@ -43,7 +45,10 @@ pub struct AppConfig {
 pub struct App {
     store: Mutex<Store>,
     clock: Arc<dyn Clock>,
-    senders: Senders,
+    senders: RwLock<Senders>,
+    /// Server-environment sender details; `Some` once the senders are
+    /// built from settings (see `with_configured_senders`).
+    env_notify: Option<NotifyConfig>,
     pub config: AppConfig,
     wake: Notify,
     tick_lock: tokio::sync::Mutex<()>,
@@ -54,7 +59,8 @@ impl App {
         App {
             store: Mutex::new(store),
             clock,
-            senders,
+            senders: RwLock::new(senders),
+            env_notify: None,
             config,
             wake: Notify::new(),
             tick_lock: tokio::sync::Mutex::new(()),
@@ -434,7 +440,7 @@ impl App {
                 alert.late = late;
                 let message =
                     schedule::message(&entry, &eff, &alert, &settings, &self.config.public_url);
-                let outcome = match self.senders.get(&alert.channel) {
+                let outcome = match self.sender(alert.channel) {
                     Some(sender) => sender.send(&message).await,
                     None => SendOutcome::Permanent(format!(
                         "{} is not configured on the server",

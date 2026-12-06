@@ -136,7 +136,10 @@ async fn editing_an_entry_through_the_form() {
         json!(["https://a.example", "https://b.example"])
     );
     assert_eq!(entry["color"], "#ff8800");
-    assert_eq!(alert_statuses(&entry), pairs(&[("2d", "pending"), ("0", "pending")]));
+    assert_eq!(
+        alert_statuses(&entry),
+        pairs(&[("2d", "pending"), ("0", "pending")])
+    );
     assert_eq!(entry["overrides"]["channels"], false);
 }
 

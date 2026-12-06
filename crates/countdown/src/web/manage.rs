@@ -4,7 +4,7 @@ use super::layout::{
     blank_none, channel_list, channels_field, choice, error_line, offsets_help, page, text_field,
     yes_no,
 };
-use super::{AppState, WebResult, rerender};
+use super::{AppState, WebResult, notify, rerender};
 use crate::app::{AppResult, SettingsInput, TemplateInput, TemplateView};
 use axum::extract::{Form, Path, State};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -172,13 +172,31 @@ pub struct SettingsForm {
 
 /// The Settings page.
 pub async fn settings(State(app): State<AppState>) -> WebResult {
+    Ok(settings_markup(&app, None, None)?)
+}
+
+/// The Settings page with the saved values. `general` is a typed
+/// General form to show again, with its error.
+pub fn settings_markup(
+    app: &AppState,
+    general: Option<(&SettingsForm, &str)>,
+    notify_error: Option<&str>,
+) -> AppResult<Markup> {
     let current = app.settings_view()?;
-    let form = SettingsForm {
+    let saved = SettingsForm {
         home_zone: current.home_zone,
         alert_time: current.alert_time,
         default_channels: channel_list(&current.default_channels),
     };
-    Ok(settings_page(&form, None))
+    let (form, error) = match general {
+        Some((form, error)) => (form, Some(error)),
+        None => (&saved, None),
+    };
+    Ok(settings_page(
+        form,
+        error,
+        &notify::section(&app.notify_view()?, notify_error),
+    ))
 }
 
 /// Saves the settings; on error, the page again with the form as typed.
@@ -193,24 +211,34 @@ pub async fn save_settings(
     };
     match app.update_settings(input) {
         Ok(_) => Redirect::to("/settings").into_response(),
-        Err(err) => rerender(err, |message| Ok(settings_page(&form, Some(message)))),
+        Err(err) => rerender(err, |message| {
+            settings_markup(&app, Some((&form, message)), None)
+        }),
     }
 }
 
-fn settings_page(form: &SettingsForm, error: Option<&str>) -> Markup {
+fn settings_page(form: &SettingsForm, error: Option<&str>, notifications: &Markup) -> Markup {
     page(
         "Settings",
         "/settings",
         html! {
             h1 { "Settings" }
-            (error_line(error))
-            form.stack method="post" action="/settings" {
-                (text_field("Home time zone (IANA)", "home_zone", &form.home_zone, ""))
-                (text_field("Alert time for all-day entries (HH:MM)", "alert_time",
-                    &form.alert_time, ""))
-                (text_field("Default channels", "default_channels", &form.default_channels, ""))
-                span.help { "ha, pushover, or none." }
-                button type="submit" { "Save" }
+            div.settings-grid {
+                section.panel {
+                    h2 { "General" }
+                    (error_line(error))
+                    form.stack method="post" action="/settings" {
+                        (text_field("Home Time Zone", "home_zone", &form.home_zone,
+                            "America/New_York"))
+                        (text_field("Alert Time for All-Day Entries", "alert_time",
+                            &form.alert_time, "09:00"))
+                        (text_field("Default Channels", "default_channels",
+                            &form.default_channels, "ha"))
+                        span.help { "ha, pushover, both (ha,pushover), or none." }
+                        button type="submit" { "Save" }
+                    }
+                }
+                (notifications)
             }
         },
     )

@@ -1,9 +1,11 @@
 //! Delivering an alert to one channel.
 
+mod config;
 mod ha;
 mod http;
 mod pushover;
 
+pub use config::{DEFAULT_HA_SERVICE, DEFAULT_HA_URL, NotifyConfig, PUSHOVER_API, build};
 pub use ha::{HaConfig, HaSender};
 pub use pushover::{PushoverConfig, PushoverSender};
 

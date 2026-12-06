@@ -60,7 +60,10 @@ async fn templates_are_created_edited_made_default_and_deleted() {
     h.form(&format!("{path}/default"), &[]).await;
     let gym = h.add("Gym 12/31/2026").await;
     assert_eq!(gym["template"], "Lease");
-    assert_eq!(alert_statuses(&gym), pairs(&[("14d", "pending"), ("0", "pending")]));
+    assert_eq!(
+        alert_statuses(&gym),
+        pairs(&[("14d", "pending"), ("0", "pending")])
+    );
 
     let default = template(&h, "Default").await;
     let res = h
