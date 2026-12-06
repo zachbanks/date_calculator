@@ -1,6 +1,7 @@
 //! The countdown application: every operation the API performs, plus the
 //! scheduler tick. Time comes only from the injected clock.
 
+mod calendar;
 mod error;
 mod input;
 mod notify;

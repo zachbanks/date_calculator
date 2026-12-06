@@ -9,6 +9,7 @@
 pub mod api;
 pub mod app;
 pub mod backup;
+pub mod calendar;
 pub mod clock;
 pub mod model;
 pub mod schedule;

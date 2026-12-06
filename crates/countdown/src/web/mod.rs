@@ -4,6 +4,7 @@
 //! needs the token.
 
 mod calc;
+mod calendar;
 mod cards;
 mod entry;
 mod layout;
@@ -41,6 +42,8 @@ pub fn routes(app: AppState) -> Router {
         )
         .route("/settings/notifications", post(notify::save))
         .route("/settings/notifications/test/{channel}", post(notify::test))
+        .route("/calendar/{file}", get(calendar::feed))
+        .route("/settings/calendar/reset", post(calendar::reset))
         .route("/calculator", get(calc::calculator))
         .route("/calculator/result", get(calc::result))
         .route("/assets/style.css", get(style))

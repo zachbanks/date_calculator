@@ -1,5 +1,5 @@
-//! Saved notification settings, as `notify.*` keys in the settings
-//! table. The database lives on the server's private volume.
+//! Single settings keys, and the saved notification settings as
+//! `notify.*` keys in the settings table. The database lives on the server's private volume.
 
 use super::{Store, StoreResult};
 use crate::sender::NotifyConfig;
@@ -37,21 +37,28 @@ impl Store {
             &c.pushover_user,
         ];
         for (key, value) in KEYS.iter().zip(values) {
-            match value {
-                Some(v) => self.conn.execute(
-                    "INSERT INTO settings (key, value) VALUES (?1, ?2)
-                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                    params![key, v],
-                )?,
-                None => self
-                    .conn
-                    .execute("DELETE FROM settings WHERE key = ?1", params![key])?,
-            };
+            self.set_setting(key, value.as_deref())?;
         }
         Ok(())
     }
 
-    fn setting(&self, key: &str) -> StoreResult<Option<String>> {
+    /// Sets one settings key; `None` removes it.
+    pub fn set_setting(&self, key: &str, value: Option<&str>) -> StoreResult<()> {
+        match value {
+            Some(v) => self.conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, v],
+            )?,
+            None => self
+                .conn
+                .execute("DELETE FROM settings WHERE key = ?1", params![key])?,
+        };
+        Ok(())
+    }
+
+    /// One settings key's value, if set.
+    pub fn setting(&self, key: &str) -> StoreResult<Option<String>> {
         Ok(self
             .conn
             .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {

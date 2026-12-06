@@ -192,11 +192,11 @@ pub fn settings_markup(
         Some((form, error)) => (form, Some(error)),
         None => (&saved, None),
     };
-    Ok(settings_page(
-        form,
-        error,
-        &notify::section(&app.notify_view()?, notify_error),
-    ))
+    let sections = html! {
+        (notify::section(&app.notify_view()?, notify_error))
+        (super::calendar::section(&app.config.public_url, &app.calendar_token()?))
+    };
+    Ok(settings_page(form, error, &sections))
 }
 
 /// Saves the settings; on error, the page again with the form as typed.
@@ -217,7 +217,7 @@ pub async fn save_settings(
     }
 }
 
-fn settings_page(form: &SettingsForm, error: Option<&str>, notifications: &Markup) -> Markup {
+fn settings_page(form: &SettingsForm, error: Option<&str>, sections: &Markup) -> Markup {
     page(
         "Settings",
         "/settings",
@@ -238,7 +238,7 @@ fn settings_page(form: &SettingsForm, error: Option<&str>, notifications: &Marku
                         button type="submit" { "Save" }
                     }
                 }
-                (notifications)
+                (sections)
             }
         },
     )

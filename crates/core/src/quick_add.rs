@@ -9,8 +9,9 @@
 //!    (before any options). A `;` forces the split: everything before it
 //!    is the title, everything after it is the date.
 //! 3. Options, at the end: `@<offsets>` (alert offsets, see
-//!    [`crate::alert::parse_alert_list`]; the day-of alert is implied) and `#<template>`. A bare `@` is still dcalc's
-//!    time connector (`td @ 9am`), not an option.
+//!    [`crate::alert::parse_alert_list`]; the day-of alert is implied)
+//!    and `#<template>`. A bare `@` is still dcalc's time connector
+//!    (`td @ 9am`), not an option.
 
 use crate::alert::{AlertOffset, AlertOffsetError, parse_alert_list};
 use crate::date_expr::{DateExprError, ParseContext, ParsedExpr, parse_expr};
