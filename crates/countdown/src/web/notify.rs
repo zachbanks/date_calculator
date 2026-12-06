@@ -62,7 +62,7 @@ pub async fn test(State(app): State<AppState>, Path(channel): Path<String>) -> M
         _ => return html! { span.test-result.failed { "Unknown Channel" } },
     };
     match app.test_channel(channel).await {
-        SendOutcome::Sent => html! { span.test-result.sent { "Sent. Check Your Phone." } },
+        SendOutcome::Sent => html! { span.test-result.sent { "Sent. Check your phone." } },
         SendOutcome::Permanent(e) if e == "not set up" => {
             html! { span.test-result.failed { "Not Set Up" } }
         }
@@ -119,7 +119,7 @@ fn plain(label: &str, name: &str, value: &str, default: &str) -> Markup {
 fn secret(label: &str, name: &str, source: Source) -> Markup {
     let hint = match source {
         Source::Saved => "Saved. Leave blank to keep it.",
-        Source::Environment => "Set by the Server Environment. Type to override.",
+        Source::Environment => "Set by the server environment. Type to override.",
         Source::Unset => "Not Set",
     };
     html! {

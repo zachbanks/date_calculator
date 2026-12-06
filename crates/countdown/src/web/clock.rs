@@ -38,13 +38,13 @@ pub fn banner(now: DateTime<Utc>, home: Tz, next: Option<&EntryView>) -> Markup 
                     span.clock-week { "Week " (week) }
                 }
             }
-            @if let Some(entry) = next { (next_up(entry)) }
+            @if let Some(entry) = next { (next_up(entry, now)) }
         }
     }
 }
 
 /// "Next Up · Dentist · 4d 03:49:12", ticked by app.js.
-fn next_up(entry: &EntryView) -> Markup {
+fn next_up(entry: &EntryView, now: DateTime<Utc>) -> Markup {
     let target = entry
         .target
         .instant
@@ -53,8 +53,18 @@ fn next_up(entry: &EntryView) -> Markup {
         a.clock-next href={ "/entries/" (entry.id) } data-target=(target) {
             span.clock-next-label { "Next Up" }
             span.clock-next-title { (entry.title) }
-            span.clock-next-left { (entry.countdown.text()) }
+            span.clock-next-left { (time_left((entry.target.instant - now).num_seconds())) }
         }
+    }
+}
+
+/// "4d 03:49:12", the form app.js's countdownText ticks; past reads 0.
+fn time_left(seconds: i64) -> String {
+    let s = seconds.max(0);
+    let clock = format!("{:02}:{:02}:{:02}", s / 3600 % 24, s / 60 % 60, s % 60);
+    match s / 86_400 {
+        0 => clock,
+        days => format!("{days}d {clock}"),
     }
 }
 

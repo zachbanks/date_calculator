@@ -24,34 +24,34 @@ const REFERENCE: [(&str, &[(&str, &str)]); 5] = [
     (
         "Dates",
         &[
-            ("12/25 · 12/25/2026 · 12-25-26", "Month first"),
-            ("2026-12-25 · 2026/12/25", "Year first"),
-            ("Dec 25 · December 25, 2026 · 25 Dec 2026", "Written out"),
+            ("12/25 · 12/25/2026 · 12-25-26", "Month First"),
+            ("2026-12-25 · 2026/12/25", "Year First"),
+            ("Dec 25 · December 25, 2026 · 25 Dec 2026", "Written Out"),
             ("12.25.2026", "Dotted"),
         ],
     ),
     (
         "Relative",
         &[
-            ("today · td · tm · yd", "Today, tomorrow, yesterday"),
+            ("today · td · tm · yd", "Today, Tomorrow, Yesterday"),
             ("next fri · last tue · fri", "Weekdays"),
-            ("+10w · -3d · +2mo · +1y", "From today (d, w, mo, y)"),
-            ("12/25 +2w", "From a date"),
+            ("+10w · -3d · +2mo · +1y", "From Today (d, w, mo, y)"),
+            ("12/25 +2w", "From a Date"),
         ],
     ),
     (
         "Times",
         &[
-            ("9pm · 9:30am · 21:30 · 2130hrs", "Clock times"),
-            ("tm 6pm · 12/25 at 9am", "After a date"),
-            ("+3h · +90m", "Hours and minutes (m is minutes)"),
+            ("9pm · 9:30am · 21:30 · 2130hrs", "Clock Times"),
+            ("tm 6pm · 12/25 at 9am", "After a Date"),
+            ("+3h · +90m", "Hours and Minutes (m = Minutes)"),
         ],
     ),
     (
         "Time Zones",
         &[
             ("9pm PST · 12/25 9am UTC", "Abbreviations"),
-            ("9pm Asia/Tokyo", "Full zone names"),
+            ("9pm Asia/Tokyo", "Full Zone Names"),
             ("Time Zone field: UTC", "Shows the result in that zone"),
         ],
     ),
@@ -59,8 +59,8 @@ const REFERENCE: [(&str, &[(&str, &str)]); 5] = [
         "Tips",
         &[
             ("Blank Start", "Counts from now"),
-            ("Calendar button", "Picks a date; a typed time is kept"),
-            ("Bookmark the page", "The URL keeps the calculation"),
+            ("Calendar Button", "Picks a date; a typed time is kept"),
+            ("Bookmark the Page", "The URL keeps the calculation"),
         ],
     ),
 ];

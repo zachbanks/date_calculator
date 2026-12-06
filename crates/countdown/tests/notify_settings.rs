@@ -138,6 +138,6 @@ async fn server_environment_values_are_the_defaults() {
         Some("Bearer ha-settings-token")
     );
     let html = h.html("/settings").await;
-    assert!(html.contains("Server Environment"), "{html}");
+    assert!(html.contains("Set by the server environment"), "{html}");
     assert!(!html.contains(HA_TOKEN));
 }

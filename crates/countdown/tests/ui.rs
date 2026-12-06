@@ -141,6 +141,9 @@ async fn the_clock_shows_the_next_event() {
         clock.contains("Sooner") && !clock.contains("Later"),
         "{clock}"
     );
+    // Same form app.js ticks, so nothing jumps when it starts: midnight
+    // Jul 20 is 11 days 14 hours after 10:00 Jul 8.
+    assert!(clock.contains(">11d 14:00:00<"), "{clock}");
 }
 
 #[tokio::test]
