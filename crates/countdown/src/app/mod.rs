@@ -323,6 +323,27 @@ impl App {
         self.set_state(id, EntryState::Trashed)
     }
 
+    /// Deletes a trashed entry for good. One outside the trash is a
+    /// conflict: it must be trashed first.
+    pub fn delete_trashed(&self, id: i64) -> AppResult<()> {
+        let db = self.db();
+        if db.delete_trashed(id)? {
+            return Ok(());
+        }
+        match db.entry(id)? {
+            Some(_) => Err(AppError::new(
+                "conflict",
+                "only an entry in Trash can be deleted",
+            )),
+            None => Err(AppError::not_found("entry")),
+        }
+    }
+
+    /// Deletes every trashed entry for good; returns how many.
+    pub fn empty_trash(&self) -> AppResult<usize> {
+        Ok(self.db().empty_trash()?)
+    }
+
     pub fn archive_entry(&self, id: i64) -> AppResult<EntryView> {
         self.set_state(id, EntryState::Archived)
     }

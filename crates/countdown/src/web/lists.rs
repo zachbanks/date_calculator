@@ -2,7 +2,8 @@
 //! Trash, and the command bar's entry list.
 
 use super::cards::{
-    cards, grouped_cards, guide, preview as preview_line, preview_hint, quick_add as quick_add_form,
+    card, cards, grouped_cards, guide, preview as preview_line, preview_hint,
+    quick_add as quick_add_form,
 };
 use super::layout::{error_line, page, title_case};
 use super::{AppState, WebError, WebResult, rerender};
@@ -238,6 +239,31 @@ pub async fn palette(State(app): State<AppState>) -> Result<Json<Vec<PaletteItem
 }
 
 /// Trash (kept 30 days) and the archive.
+/// Deletes everything in Trash for good, then shows the empty Trash.
+pub async fn empty_trash(State(app): State<AppState>) -> Result<Redirect, WebError> {
+    app.empty_trash()?;
+    Ok(Redirect::to("/trash"))
+}
+
+/// A trashed card with Restore and Delete under it.
+fn trash_card(entry: &EntryView) -> Markup {
+    let path = format!("/entries/{}", entry.id);
+    html! {
+        div.trash-item {
+            (card(entry))
+            div.trash-actions {
+                form method="post" action={ (path) "/restore" } {
+                    button.secondary type="submit" { "Restore" }
+                }
+                form method="post" action={ (path) "/delete" }
+                    data-confirm={ "Delete \"" (entry.title) "\" for good? This can't be undone." } {
+                    button.danger type="submit" { "Delete" }
+                }
+            }
+        }
+    }
+}
+
 pub async fn trash(State(app): State<AppState>) -> WebResult {
     let trashed = app.entries(EntryState::Trashed)?;
     let archived = app.entries(EntryState::Archived)?;
@@ -245,10 +271,18 @@ pub async fn trash(State(app): State<AppState>) -> WebResult {
         "Trash",
         "/trash",
         html! {
-            div.list-head { h1 { "Trash" } }
-            p.help { "Deleted entries are kept for 30 days. Open one to restore it." }
+            div.list-head {
+                h1 { "Trash" }
+                @if !trashed.is_empty() {
+                    form method="post" action="/trash/empty" hx-boost="false"
+                        data-confirm={ "Delete all " (trashed.len()) " for good? This can't be undone." } {
+                        button.danger type="submit" { "Empty Trash" }
+                    }
+                }
+            }
+            p.help { "Deleted entries are kept for 30 days." }
             @if trashed.is_empty() { p.help { "Trash is empty." } }
-            (cards(&trashed, false))
+            div.cards { @for entry in &trashed { (trash_card(entry)) } }
             @if !archived.is_empty() {
                 h2.section-label { "Archived" }
                 (cards(&archived, false))
