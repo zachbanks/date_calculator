@@ -47,7 +47,7 @@ impl Lists {
         let now = app.now();
         let active = app.entries(EntryState::Active)?;
         let next = super::clock::soonest(&active, now);
-        let clock = super::clock::banner(now, app.home_zone()?, next);
+        let clock = super::clock::banner(now, app.home_zone()?, next, app.clock_12h()?);
         Ok(Lists {
             clock,
             active,

@@ -408,7 +408,7 @@ needs the token.
   of the year, ISO week, and the next event counting down), a quick-add
   field with a live preview, then one card per entry: the title, then
   the days in large type. Click the clock's time or date to copy it;
-  12 / 24 switches the hour style. Sort them Soonest first, Latest first, or in
+  Settings → Appearance → Clock picks 12 or 24 hour. Sort them Soonest first, Latest first, or in
   a Custom order you set by dragging (or with Shift J / Shift K). The
   custom order is kept while a date sort is chosen. Done entries are
   listed below. The cards reload every minute.

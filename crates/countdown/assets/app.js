@@ -482,7 +482,6 @@
   }
 
   // src/timers.ts
-  var TWELVE_HOUR_KEY = "clock:12h";
   var entryTimer;
   var clockTimer;
   function startEntryTimer() {
@@ -513,10 +512,6 @@
     };
     tick();
   }
-  function toggleTwelveHour(clock) {
-    store.set(TWELVE_HOUR_KEY, store.get(TWELVE_HOUR_KEY) === "1" ? "0" : "1");
-    renderClock(clock);
-  }
   function zoneParts(zone, now, twelveHour) {
     const format = new Intl.DateTimeFormat("en-US", {
       timeZone: zone,
@@ -536,7 +531,7 @@
   }
   function renderClock(clock) {
     const zone = clock.dataset["zone"] ?? "UTC";
-    const twelveHour = store.get(TWELVE_HOUR_KEY) === "1";
+    const twelveHour = clock.dataset["hours"] === "12";
     const now = /* @__PURE__ */ new Date();
     const parts = zoneParts(zone, now, twelveHour);
     const set = (selector, text) => {
@@ -583,9 +578,6 @@
       }
       const live = closest(e.target, "[data-copy-live]");
       if (live) copyLive(live);
-      const mode = closest(e.target, ".clock-mode");
-      const clock = mode?.closest(".clock");
-      if (clock) toggleTwelveHour(clock);
     });
     document.addEventListener("submit", (e) => {
       const message = e.target instanceof HTMLFormElement ? e.target.dataset["confirm"] : void 0;

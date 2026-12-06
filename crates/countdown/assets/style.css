@@ -303,7 +303,6 @@ form.stack > button { justify-self: start; }
   padding: .2rem .4rem; border-radius: 4px; white-space: nowrap; z-index: 2; }
 .clock-date.copied::after { left: 100%; top: .15rem; margin: 0 0 0 .5rem; }
 .clock-date { width: fit-content; }
-.clock-mode { margin-left: .6rem; font-size: .68rem; padding: .05rem .4rem; }
 .themes { display: flex; flex-wrap: wrap; gap: .4rem; }
 .themes button { display: inline-flex; align-items: center; gap: .45rem; background: var(--panel-2);
                  color: var(--fg); border: 1px solid var(--line); }
@@ -364,3 +363,11 @@ button[aria-expanded="true"] { border-color: var(--accent); color: var(--accent)
 .trash-item { display: grid; gap: .35rem; align-content: start; }
 .trash-actions { display: flex; gap: .4rem; }
 .trash-actions button { padding: .2rem .65rem; font-size: .8rem; }
+.clock-style { display: flex; align-items: center; gap: .6rem; margin-top: .6rem; }
+.clock-style .section-label { margin: 0; }
+.segmented-buttons { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius);
+                     overflow: hidden; }
+.segmented-buttons button { border: 0; border-radius: 0; background: var(--panel-2); color: var(--fg);
+                            font-weight: 500; padding: .3rem .75rem; font-size: .82rem; }
+.segmented-buttons button + button { border-left: 1px solid var(--line); }
+.segmented-buttons button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); }

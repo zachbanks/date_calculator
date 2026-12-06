@@ -1,8 +1,6 @@
 /** The live timers: the entry page's countdown and the clock banner. */
-import { $, $$, store } from "./dom.ts";
+import { $, $$ } from "./dom.ts";
 import { countdownText, dayAndWeek, durationParts, pad, utcOffset } from "./format.ts";
-
-const TWELVE_HOUR_KEY = "clock:12h";
 
 let entryTimer: ReturnType<typeof setInterval> | undefined;
 let clockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -39,12 +37,6 @@ export function startClock(): void {
   tick();
 }
 
-/** Flips the clock between 12 and 24 hour and saves the choice. */
-export function toggleTwelveHour(clock: HTMLElement): void {
-  store.set(TWELVE_HOUR_KEY, store.get(TWELVE_HOUR_KEY) === "1" ? "0" : "1");
-  renderClock(clock);
-}
-
 type Parts = Partial<Record<Intl.DateTimeFormatPartTypes, string>>;
 
 function zoneParts(zone: string, now: Date, twelveHour: boolean): Parts {
@@ -70,7 +62,7 @@ function zoneOffset(zone: string, now: Date): string | undefined {
 
 function renderClock(clock: HTMLElement): void {
   const zone = clock.dataset["zone"] ?? "UTC";
-  const twelveHour = store.get(TWELVE_HOUR_KEY) === "1";
+  const twelveHour = clock.dataset["hours"] === "12";
   const now = new Date();
   const parts = zoneParts(zone, now, twelveHour);
   const set = (selector: string, text: string): void => {

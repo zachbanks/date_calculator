@@ -8,17 +8,27 @@ use chrono_tz::Tz;
 use maud::{Markup, html};
 
 /// The banner for `now` in the home zone, with the soonest upcoming
-/// entry, if any, counting down beside it.
-pub fn banner(now: DateTime<Utc>, home: Tz, next: Option<&EntryView>) -> Markup {
+/// entry, if any, counting down beside it. `twelve_hour` is the clock
+/// style from Settings.
+pub fn banner(now: DateTime<Utc>, home: Tz, next: Option<&EntryView>, twelve_hour: bool) -> Markup {
     let local = now.with_timezone(&home);
+    let (hm, ampm) = if twelve_hour {
+        (
+            local.format("%-I:%M").to_string(),
+            local.format("%p").to_string(),
+        )
+    } else {
+        (local.format("%H:%M").to_string(), String::new())
+    };
     let iso = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     let week = local.iso_week().week();
     html! {
-        section.clock data-zone=(home.name()) data-now=(iso) aria-label="Current Time" {
+        section.clock.h12[twelve_hour] data-zone=(home.name()) data-now=(iso)
+            data-hours=(if twelve_hour { "12" } else { "24" }) aria-label="Current Time" {
             div.clock-face data-copy-live title="Click to Copy the Time" {
-                span.clock-hm { (local.format("%H:%M")) }
+                span.clock-hm { (hm) }
                 span.clock-sec { ":" (local.format("%S")) }
-                span.clock-ampm {}
+                span.clock-ampm { (ampm) }
             }
             div.clock-info {
                 div.clock-date data-copy-live title="Click to Copy the Date" {
@@ -38,7 +48,6 @@ pub fn banner(now: DateTime<Utc>, home: Tz, next: Option<&EntryView>) -> Markup 
                     span.clock-doy { "Day " (local.ordinal()) }
                     span.sep { "·" }
                     span.clock-week { "Week " (week) }
-                    button.clock-mode.plain.small type="button" title="Switch 12 / 24 Hour" { "12 / 24" }
                 }
             }
             @if let Some(entry) = next { (next_up(entry, now)) }

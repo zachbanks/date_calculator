@@ -62,6 +62,7 @@ pub fn routes(app: AppState) -> Router {
         .route("/assets/InterVariable.woff2", get(assets::inter))
         .route("/theme.css", get(theme::css))
         .route("/settings/theme", post(theme::save))
+        .route("/settings/clock", post(theme::save_clock))
         .with_state(app)
 }
 

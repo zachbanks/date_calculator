@@ -4,10 +4,26 @@
 use super::{App, AppError, AppResult};
 
 const THEME_KEY: &str = "theme";
+const CLOCK_KEY: &str = "clock.hours";
 /// The theme before one is chosen: light or dark, as the system says.
 pub const SYSTEM_THEME: &str = "system";
 
 impl App {
+    /// Whether the clock banner shows 12-hour time (24-hour by default).
+    pub fn clock_12h(&self) -> AppResult<bool> {
+        Ok(self.db().setting(CLOCK_KEY)?.as_deref() == Some("12"))
+    }
+
+    /// Saves the clock style: `"12"` or `"24"` hours.
+    pub fn set_clock_hours(&self, hours: &str) -> AppResult<()> {
+        let value = match hours {
+            "12" => Some("12"),
+            "24" => None,
+            _ => return Err(AppError::invalid("the clock shows 12 or 24 hours")),
+        };
+        Ok(self.db().set_setting(CLOCK_KEY, value)?)
+    }
+
     /// The chosen theme's id, or `system`.
     pub fn theme(&self) -> AppResult<String> {
         Ok(self

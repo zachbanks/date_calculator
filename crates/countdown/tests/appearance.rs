@@ -72,3 +72,36 @@ async fn choosing_a_theme_reloads_the_page_so_its_colours_load() {
     let form = r#"<form class="themes" method="post" action="/settings/theme" hx-boost="false">"#;
     assert!(settings.contains(form), "{settings}");
 }
+
+#[tokio::test]
+async fn the_clock_style_is_a_setting_not_a_button_on_the_board() {
+    let h = Harness::new();
+    let board = h.html("/").await;
+    assert!(!board.contains("clock-mode"), "no 12 / 24 button: {board}");
+    assert!(
+        board.contains(r#"data-hours="24""#),
+        "24-hour by default: {board}"
+    );
+
+    let settings = h.html("/settings").await;
+    assert!(
+        settings.contains(r#"action="/settings/clock""#),
+        "{settings}"
+    );
+    let res = h.form("/settings/clock", &[("hours", "12")]).await;
+    assert_eq!(
+        res.location.as_deref(),
+        Some("/settings#appearance"),
+        "{}",
+        res.body
+    );
+    assert!(h.html("/").await.contains(r#"data-hours="12""#));
+    let settings = h.html("/settings").await;
+    assert!(
+        settings.contains(r#"name="hours" value="12" aria-pressed="true""#),
+        "{settings}"
+    );
+
+    let res = h.form("/settings/clock", &[("hours", "13")]).await;
+    assert_eq!(res.status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+}

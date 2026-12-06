@@ -194,10 +194,6 @@ async fn clicking_the_clock_time_or_date_copies_it() {
         html.contains("class=\"clock-date\" data-copy-live title=\"Click to Copy the Date\""),
         "{html}"
     );
-    assert!(
-        html.contains("class=\"clock-mode plain small\""),
-        "12/24 is its own button: {html}"
-    );
 }
 
 #[tokio::test]

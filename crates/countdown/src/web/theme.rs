@@ -82,8 +82,23 @@ pub async fn save(State(app): State<AppState>, Form(form): Form<ThemeForm>) -> R
     }
 }
 
-/// The Appearance panel on Settings: one swatch button per theme.
-pub fn section(current: &str) -> Markup {
+#[derive(Deserialize)]
+pub struct ClockForm {
+    #[serde(default)]
+    hours: String,
+}
+
+/// `POST /settings/clock`: 12- or 24-hour clock banner.
+pub async fn save_clock(State(app): State<AppState>, Form(form): Form<ClockForm>) -> Response {
+    match app.set_clock_hours(form.hours.trim()) {
+        Ok(()) => Redirect::to("/settings#appearance").into_response(),
+        Err(err) => WebError::from(err).into_response(),
+    }
+}
+
+/// The Appearance panel on Settings: one swatch button per theme, and
+/// the clock style.
+pub fn section(current: &str, twelve_hour: bool) -> Markup {
     html! {
         section.panel #appearance {
             h2 { "Appearance" }
@@ -98,6 +113,13 @@ pub fn section(current: &str) -> Markup {
                 }
             }
             p.help { "System follows your device's light or dark setting." }
+            form.clock-style method="post" action="/settings/clock" {
+                span.section-label { "Clock" }
+                div.segmented-buttons {
+                    button type="submit" name="hours" value="12" aria-pressed=(twelve_hour) { "12 Hour" }
+                    button type="submit" name="hours" value="24" aria-pressed=(!twelve_hour) { "24 Hour" }
+                }
+            }
         }
     }
 }
