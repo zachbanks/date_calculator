@@ -281,6 +281,73 @@ AWST = "Australia/Perth" # add a new one
 A missing file at the default location is not an error — the config file
 is entirely optional. A missing file passed explicitly via `--config` is.
 
+## countdown server
+
+`crates/countdown` is a self-hosted countdown server. It stores entries
+in SQLite and sends lead-time alerts. Run it on a private network only
+(for example, behind Tailscale). Do not expose it to the internet.
+
+```bash
+COUNTDOWN_API_TOKEN_FILE=/path/to/token \
+COUNTDOWN_DB=/data/countdown.db \
+COUNTDOWN_ADDR=127.0.0.1:8787 \
+COUNTDOWN_PUBLIC_URL=https://countdown.example.ts.net \
+  cargo run --release -p countdown
+```
+
+| Variable | Meaning |
+|---|---|
+| `COUNTDOWN_API_TOKEN` / `COUNTDOWN_API_TOKEN_FILE` | Bearer token for `/api/v1`. Required. Keep it out of the repo. The server never logs it. |
+| `COUNTDOWN_DB` | SQLite file. Default `countdown.db`. |
+| `COUNTDOWN_ADDR` | Listen address. Default `127.0.0.1:8787`. |
+| `COUNTDOWN_PUBLIC_URL` | Base URL for links in alerts. |
+
+### Quick add
+
+One line makes an entry: a title, then a date in dcalc syntax, then
+optional alert offsets and a template.
+
+```
+Dentist recall 11/24/2026+90d @30d,7d #renewal
+Call mom next fri at 2pm
+Launch stream 7/20 9pm PST @1h,0
+Thing; 12/1          # ";" forces the split between title and date
+```
+
+### Alert offsets
+
+Offsets are comma-separated: `30m`, `2h`, `1d`, `1w`, `1mo`, `1y`, and
+`0` (at the time).
+
+**`m` means minutes here, and `mo` means months.** In dcalc date math,
+`+1m` means one month. The difference is deliberate: alert lead times
+are often minutes, and date math rarely is.
+
+Date-only entries alert at the alert time (default 9:00 AM) in the home
+zone. Minute and hour offsets are exact elapsed time. Day to year
+offsets keep the wall-clock time across daylight saving.
+
+### API
+
+All endpoints need `Authorization: Bearer <token>`. Errors are
+`{"error": {"code": "...", "message": "..."}}`.
+
+| Method and path | Does |
+|---|---|
+| `GET /api/v1/entries?state=active\|done\|archived\|trashed` | List entries. |
+| `POST /api/v1/entries` | Create from `{"line": "..."}` or `{"title", "date", ...}`. |
+| `GET`, `PATCH`, `DELETE /api/v1/entries/{id}` | Read, edit, move to Trash. |
+| `POST /api/v1/entries/{id}/restore`, `/archive` | Restore or archive. |
+| `GET`, `POST /api/v1/templates`; `GET`, `PATCH`, `DELETE /api/v1/templates/{id}` | Templates. |
+| `POST /api/v1/templates/{id}/default` | Make a template the default. |
+| `POST /api/v1/parse` | Preview `{"line"}` without saving, or calculate `{"start", "end", "in"}` like dcalc. |
+| `GET`, `PATCH /api/v1/settings` | Home zone, alert time, default channels. |
+
+Alerts sent more than 5 minutes late are tagged "(late)". Alerts more
+than 24 hours old (for example, after downtime) are marked missed and
+not sent. Failed sends retry with backoff for an hour. Trash is purged
+after 30 days.
+
 ## Building
 
 ```bash
@@ -315,6 +382,15 @@ clock reads. The caller always passes the reference time.
 - `cli` — clap argument definitions; resolves the 1-or-2 positional
   date arguments into `(start, end)`, defaulting `start` to `"today"`.
 - `main.rs` wires the libraries to stdin/stdout/exit codes.
+
+`crates/countdown` is the server.
+
+- `app` — every operation (entries, templates, settings, preview, the
+  scheduler tick). It reads time only through an injected `Clock`.
+- `schedule` — which alerts an entry needs, edits, yearly roll-over,
+  late/missed/retry rules.
+- `store` — SQLite, with schema migrations keyed on `user_version`.
+- `api` — the JSON API; `sender` — the push channel trait.
 
 ## License
 
