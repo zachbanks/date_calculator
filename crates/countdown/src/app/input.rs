@@ -48,8 +48,17 @@ fn color(text: Option<String>) -> AppResult<Option<String>> {
         .map_err(AppError::invalid)
 }
 
+/// How entry dates are read: dcalc's rules, plus bare 24-hour times
+/// (`0900`), which people type for events far more often than a year.
+fn context() -> ParseContext {
+    ParseContext {
+        bare_times: true,
+        ..ParseContext::default()
+    }
+}
+
 fn parse_date(text: &str, reference: NaiveDateTime) -> AppResult<ParsedExpr> {
-    parse_expr(text.trim(), reference, &ParseContext::default()).map_err(|e| {
+    parse_expr(text.trim(), reference, &context()).map_err(|e| {
         AppError::new(
             "invalid_date",
             format!("invalid date \"{}\": {e}", text.trim()),
@@ -123,7 +132,7 @@ pub fn new_entry(
 /// The quick-add line, or the title and date fields when there's no line.
 fn parse_input(input: &EntryInput, reference: NaiveDateTime) -> AppResult<QuickAdd> {
     if let Some(line) = &input.line {
-        return Ok(parse_quick_add(line, reference, &ParseContext::default())?);
+        return Ok(parse_quick_add(line, reference, &context())?);
     }
     let Some(date) = &input.date else {
         return Err(AppError::new("invalid_date", "an entry needs a date"));

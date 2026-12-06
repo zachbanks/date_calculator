@@ -23,20 +23,10 @@ pub(super) enum TimeUnit {
 /// `tokens` doesn't start with a valid offset chunk, so the caller can
 /// fall back to treating `tokens[0]` as part of the base date.
 pub(super) fn try_consume(tokens: &[LexToken]) -> Option<(i64, TimeUnit, usize)> {
-    let mut idx = 0;
-    let mut sign: i64 = 1;
-
-    match tokens.first().map(|t| t.kind) {
-        Some(TokenKind::Plus) => {
-            sign = 1;
-            idx += 1;
-        }
-        Some(TokenKind::Minus) => {
-            sign = -1;
-            idx += 1;
-        }
-        _ => {}
+    if let Some(found) = one_unit(tokens) {
+        return Some(found);
     }
+    let (sign, mut idx) = leading_sign(tokens);
 
     // Compact shorthand, e.g. "+2w", "-3d", "1m", "1y", "+2h": already
     // fully resolved to a value+unit at lex time (see `token::classify`),
@@ -70,6 +60,26 @@ pub(super) fn try_consume(tokens: &[LexToken]) -> Option<(i64, TimeUnit, usize)>
     }
 
     Some((value, unit, idx))
+}
+
+/// "next week" / "last year": one unit forward or back.
+fn one_unit(tokens: &[LexToken]) -> Option<(i64, TimeUnit, usize)> {
+    match (tokens.first()?.kind, tokens.get(1)?.kind) {
+        (TokenKind::Next, TokenKind::Unit(unit)) => Some((1, unit, 2)),
+        (TokenKind::Prev, TokenKind::Unit(unit)) => Some((-1, unit, 2)),
+        _ => None,
+    }
+}
+
+/// The sign an offset starts with (`+`, `-`, or `in`, which is `+`), and
+/// how many tokens it took.
+fn leading_sign(tokens: &[LexToken]) -> (i64, usize) {
+    match tokens.first().map(|t| (t.kind, t.raw.as_str())) {
+        Some((TokenKind::Plus, _)) => (1, 1),
+        Some((TokenKind::Minus, _)) => (-1, 1),
+        Some((TokenKind::Word, "in")) if tokens.len() > 1 => (1, 1),
+        _ => (1, 0),
+    }
 }
 
 /// Parses a number at the start of `tokens`: a `Number` token alone, or a

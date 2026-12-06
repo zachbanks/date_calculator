@@ -3,13 +3,17 @@
 use chrono::NaiveTime;
 
 /// Parses a time of day in 24-hour (`"14:30"`, `"14:30:00"`, `"1430"`),
-/// 12-hour (`"2pm"`, `"2:30pm"`, `"2:30 pm"`), or military (`"2023hrs"`,
-/// `"0800h"`) form. Whitespace anywhere in `s` is ignored, so `"2 pm"` and
-/// `"2pm"` are equivalent.
+/// 12-hour (`"2pm"`, `"2:30pm"`, `"2:30 pm"`, `"9p"`, `"930a"`, `"9 a.m."`),
+/// military (`"2023hrs"`, `"0800h"`) form, or `noon` / `midnight`.
+/// Whitespace anywhere in `s` is ignored, so `"2 pm"` and `"2pm"` are
+/// equivalent.
 pub(super) fn parse(s: &str) -> Option<NaiveTime> {
     let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
-    if compact.is_empty() {
-        return None;
+    match compact.as_str() {
+        "" => return None,
+        "noon" => return NaiveTime::from_hms_opt(12, 0, 0),
+        "midnight" => return Some(NaiveTime::MIN),
+        _ => {}
     }
     parse_12_hour(&compact)
         .or_else(|| parse_military_time(&compact))
@@ -17,10 +21,33 @@ pub(super) fn parse(s: &str) -> Option<NaiveTime> {
 }
 
 /// Whether `s` has a marker that suggests it's a time of day rather than a
-/// date: a `:` separator, an `am`/`pm` suffix, or military-time notation
-/// (see [`parse_military_time`]).
+/// date: a `:` separator, an am/pm suffix (`am`, `p`, `p.m.`), military-time
+/// notation (see [`parse_military_time`]), or `noon` / `midnight`.
 pub(super) fn looks_like_time(s: &str) -> bool {
-    s.contains(':') || s.ends_with("am") || s.ends_with("pm") || parse_military_time(s).is_some()
+    let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    compact.contains(':')
+        || split_meridiem(&compact)
+            .is_some_and(|(digits, _)| digits.ends_with(|c: char| c.is_ascii_digit()))
+        || parse_military_time(&compact).is_some()
+        || matches!(compact.as_str(), "noon" | "midnight")
+}
+
+/// Splits an am/pm suffix (`am`, `a`, `a.m.`, `pm`, `p`, `p.m.`) off `s`.
+/// Returns the rest and whether it was pm.
+fn split_meridiem(s: &str) -> Option<(&str, bool)> {
+    for (suffix, pm) in [
+        ("a.m.", false),
+        ("p.m.", true),
+        ("am", false),
+        ("pm", true),
+        ("a", false),
+        ("p", true),
+    ] {
+        if let Some(rest) = s.strip_suffix(suffix) {
+            return Some((rest, pm));
+        }
+    }
+    None
 }
 
 /// Parses military-time notation: an unsigned 3-4 digit `HHMM` value
@@ -52,19 +79,20 @@ pub(super) fn is_bare_digit_time(s: &str) -> bool {
     (s.len() == 3 || s.len() == 4) && s.chars().all(|c| c.is_ascii_digit())
 }
 
-/// Parses a 12-hour time like `"2pm"`, `"2:30pm"`, `"12am"` (midnight), or
-/// `"12pm"` (noon). `s` must have no whitespace and already be lowercase.
+/// Parses a 12-hour time like `"2pm"`, `"2:30pm"`, `"930p"`, `"12am"`
+/// (midnight), or `"12pm"` (noon). `s` must have no whitespace and already
+/// be lowercase.
 fn parse_12_hour(s: &str) -> Option<NaiveTime> {
-    let (digits, is_pm) = if let Some(rest) = s.strip_suffix("am") {
-        (rest, false)
-    } else {
-        (s.strip_suffix("pm")?, true)
-    };
-
+    let (digits, is_pm) = split_meridiem(s)?;
     let (hour_str, minute_str) = match digits.split_once(':') {
         Some((h, m)) => (h, m),
+        // "930p": the last two digits are the minutes.
+        None if digits.len() >= 3 => digits.split_at(digits.len() - 2),
         None => (digits, "0"),
     };
+    if hour_str.is_empty() || !hour_str.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
     let hour: u32 = hour_str.parse().ok()?;
     let minute: u32 = minute_str.parse().ok()?;
     if !(1..=12).contains(&hour) || minute >= 60 {

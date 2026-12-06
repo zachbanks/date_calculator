@@ -49,10 +49,10 @@ impl Default for KeywordAliases {
         for word in ["today", "now", "td"] {
             map.insert(word.to_string(), RelativeDay::Today);
         }
-        for word in ["yesterday", "yest", "yd"] {
+        for word in ["yesterday", "yest", "yd", "yday"] {
             map.insert(word.to_string(), RelativeDay::Yesterday);
         }
-        for word in ["tomorrow", "tmrw", "tm"] {
+        for word in ["tomorrow", "tmrw", "tm", "tom", "tmr", "tmw"] {
             map.insert(word.to_string(), RelativeDay::Tomorrow);
         }
         Self(map)

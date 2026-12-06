@@ -59,9 +59,10 @@ pub fn quick_add(line: &str, error: Option<&str>) -> Markup {
 
 /// How to write a quick-add line.
 pub fn guide() -> Markup {
-    let rows: [(&str, &str); 7] = [
+    let rows: [(&str, &str); 8] = [
         ("Lease end 12/1", "Name, Then Date"),
-        ("Call mom tm 6pm", "Tomorrow at 6 PM"),
+        ("Call mom tom 6p", "Tomorrow at 6 PM"),
+        ("Standup 0900", "Today at 09:00"),
         ("Launch fri 9pm PST", "With a Time Zone"),
         ("Renewal 1/5/27 @30d,7d", "Extra Alerts"),
         ("Taxes 4/15 @!0", "No Alert When Due"),

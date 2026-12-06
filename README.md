@@ -73,7 +73,7 @@ Each argument is a **base** plus zero or more **offsets**, which may
 appear in either order:
 
 - **Base**: a relative keyword — `today`/`td`, `now`, `yesterday`/`yest`/
-  `yd`, `tomorrow`/`tmrw`/`tm` — or an absolute date. `now` is distinct
+  `yd`/`yday`, `tomorrow`/`tmrw`/`tm`/`tom`/`tmr`/`tmw` — or an absolute date. `now` is distinct
   from `today`: bare `now` (no explicit time attached) carries the
   actual current time of day, while `today` (and every other keyword)
   defaults to midnight. `now at 3pm` or `now @ 1400` still uses the
@@ -108,7 +108,10 @@ appear in either order:
   words (`two`, `twenty-one`, `twenty one`). Units accept the full word,
   singular or plural (`day`/`days`, `week`/`weeks`, `month`/`months`,
   `year`/`years`) or an abbreviation (`wk`/`wks`, `mo`/`mos`,
-  `yr`/`yrs`). A trailing `ago` negates the offset.
+  `yr`/`yrs`). A trailing `ago` negates the offset. `in` works like `+`
+  (`in 2 days`, `in 3 weeks`). `next` or `last` before a unit means one
+  of it: `next week` is +1w, `last year` is -1y. An hour or minute
+  offset with no date or time counts from now (`+2h`, `in 90 minutes`).
   Compact shorthand also works: a signed number glued directly to a
   unit with no space, e.g. `+2w`, `-3d`, `1m`, `1y`, or `-21yrs`,
   `+2wks`, `1mos`.
@@ -138,8 +141,10 @@ End:   Tuesday, July 07, 2026 15:00
 ### Time of day
 
 Attach a time with `at` or `@`: `"yesterday at 1200"`, `"td @ 1pm"`.
-Accepts 24-hour (`14:30`, `1430`) or 12-hour (`2pm`, `2:30pm`, `2:30 PM`)
-form. Offsets can include hours/minutes and combine with a time, in any
+Accepts 24-hour (`14:30`, `1430`), 12-hour (`2pm`, `2:30pm`, `2:30 PM`,
+`9 a.m.`), short (`9a`, `9p`, `9:30p`, `930p`), `noon` and `midnight`.
+A marked time (with `:`, am/pm or `9p`) can go before or after any date,
+with no `at`: `12/25 9p`, `9a tom`, `fri 9p`, `-2d 9:30a`. Offsets can include hours/minutes and combine with a time, in any
 order: `"td @ 1pm + 2 hours"`, `"td @ 1pm +30min"`. A bare time with no
 date at all (`"1pm"`, `"14:30"`) implies today. If no time is given, it
 defaults to midnight — exactly like the pre-time-of-day behavior, so
@@ -410,7 +415,12 @@ Launch stream 7/20 9pm PST @1h
 Taxes 4/15 @!0       # no alert on the day
 Rent 1/1 *1mo        # repeats every month
 Thing; 12/1          # ";" forces the split between title and date
+Standup tom 0900     # 9 AM tomorrow
 ```
+
+Quick add and the Date field also read bare 24-hour times: `0900`,
+`930`, `2100`. A 4-digit number within 50 years of now (`2030`) is
+still a year; write `8pm` or `2000h` for 8 PM.
 
 ### Repeats
 
