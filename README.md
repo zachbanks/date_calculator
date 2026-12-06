@@ -427,7 +427,9 @@ needs the token.
   notifications and the calendar feed. A theme is one CSS file in
   `crates/countdown/assets/themes/` plus a row in `src/web/theme.rs`.
   Text is set in IBM Plex Sans, with Plex Mono for numbers and the
-  clock (bundled, SIL Open Font License).
+  clock. Settings → Appearance → Font switches to System, Inter (with
+  JetBrains Mono), Geist (with Geist Mono) or Atkinson Hyperlegible;
+  every font is bundled (SIL Open Font License).
 
 The UI is keyboard-first. Cmd-K (Ctrl-K) opens the command bar: jump to
 a countdown or tab, run a command, or quick-add the typed line. Press ?

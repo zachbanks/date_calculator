@@ -12,7 +12,7 @@ mod order;
 mod tick;
 mod types;
 
-pub use appearance::SYSTEM_THEME;
+pub use appearance::{DEFAULT_FONT, SYSTEM_THEME};
 pub use channel_status::ChannelStatus;
 pub use error::{AppError, AppResult};
 pub use notify::{NotifyInput, NotifyView, SecretChange, Source};

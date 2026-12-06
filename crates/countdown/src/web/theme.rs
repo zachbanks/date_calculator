@@ -55,11 +55,12 @@ const THEMES: [Theme; 5] = [
     },
 ];
 
-/// `GET /theme.css`: the chosen theme's colours. Never cached, so a new
+/// `GET /theme.css`: the chosen theme's colours and UI font. Never cached, so a new
 /// choice shows on the next page.
 pub async fn css(State(app): State<AppState>) -> Result<Response, WebError> {
     let id = app.theme()?;
-    let css = THEMES.iter().find(|t| t.id == id).map_or("", |t| t.css);
+    let theme = THEMES.iter().find(|t| t.id == id).map_or("", |t| t.css);
+    let css = format!("{theme}{}", super::fonts::css(&app.font()?));
     let headers = [
         (header::CONTENT_TYPE, "text/css"),
         (header::CACHE_CONTROL, "no-cache"),
@@ -97,8 +98,8 @@ pub async fn save_clock(State(app): State<AppState>, Form(form): Form<ClockForm>
 }
 
 /// The Appearance panel on Settings: one swatch button per theme, and
-/// the clock style.
-pub fn section(current: &str, twelve_hour: bool) -> Markup {
+/// the font and the clock style.
+pub fn section(current: &str, font: &str, twelve_hour: bool) -> Markup {
     html! {
         section.panel #appearance {
             h2 { "Appearance" }
@@ -113,6 +114,7 @@ pub fn section(current: &str, twelve_hour: bool) -> Markup {
                 }
             }
             p.help { "System follows your device's light or dark setting." }
+            (super::fonts::field(font))
             form.clock-style method="post" action="/settings/clock" {
                 span.section-label { "Clock" }
                 div.segmented-buttons {

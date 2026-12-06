@@ -10,6 +10,7 @@ mod cards;
 mod clock;
 mod color;
 mod entry;
+mod fonts;
 mod groups;
 mod layout;
 mod lists;
@@ -68,6 +69,7 @@ pub fn routes(app: AppState) -> Router {
         .route("/theme.css", get(theme::css))
         .route("/settings/theme", post(theme::save))
         .route("/settings/clock", post(theme::save_clock))
+        .route("/settings/font", post(fonts::save))
         .with_state(app)
 }
 
