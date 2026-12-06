@@ -3,17 +3,21 @@
 //! access boundary. Pages call [`App`] directly; only the JSON API
 //! needs the token.
 
+mod assets;
 mod calc;
+mod calendar;
 mod cards;
+mod clock;
 mod entry;
 mod layout;
 mod lists;
 mod manage;
+mod notify;
 
 use crate::api::http_status;
 use crate::app::{App, AppError, AppResult};
 use axum::Router;
-use axum::http::{StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use maud::Markup;
@@ -26,6 +30,9 @@ pub fn routes(app: AppState) -> Router {
     Router::new()
         .route("/", get(lists::countdowns))
         .route("/cards", get(lists::card_lists))
+        .route("/cards/order", post(lists::set_order))
+        .route("/cards/order/reset", post(lists::reset_order))
+        .route("/palette", get(lists::palette))
         .route("/entries", post(lists::quick_add))
         .route("/entries/{id}", get(entry::show).post(entry::update))
         .route("/entries/{id}/{action}", post(entry::set_state))
@@ -38,10 +45,15 @@ pub fn routes(app: AppState) -> Router {
             "/settings",
             get(manage::settings).post(manage::save_settings),
         )
+        .route("/settings/notifications", post(notify::save))
+        .route("/settings/notifications/test/{channel}", post(notify::test))
+        .route("/calendar/{file}", get(calendar::feed))
+        .route("/settings/calendar/reset", post(calendar::reset))
         .route("/calculator", get(calc::calculator))
         .route("/calculator/result", get(calc::result))
-        .route("/assets/style.css", get(style))
-        .route("/assets/htmx.min.js", get(htmx))
+        .route("/assets/style.css", get(assets::style))
+        .route("/assets/htmx.min.js", get(assets::htmx))
+        .route("/assets/app.js", get(assets::app_js))
         .with_state(app)
 }
 
@@ -71,22 +83,4 @@ fn rerender(err: AppError, page: impl FnOnce(&str) -> AppResult<Markup>) -> Resp
         Ok(markup) => (status, markup).into_response(),
         Err(page_err) => WebError(page_err).into_response(),
     }
-}
-
-async fn style() -> impl IntoResponse {
-    asset("text/css", include_str!("../../assets/style.css"))
-}
-
-async fn htmx() -> impl IntoResponse {
-    asset("text/javascript", include_str!("../../assets/htmx.min.js"))
-}
-
-fn asset(content_type: &'static str, body: &'static str) -> impl IntoResponse {
-    (
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
-        ],
-        body,
-    )
 }

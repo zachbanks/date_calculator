@@ -76,7 +76,7 @@ async fn zoned_entries_show_home_time_first_and_alert_at_exact_offsets() {
 #[tokio::test]
 async fn after_a_restart_recent_alerts_go_out_late_and_old_ones_are_missed() {
     let mut h = Harness::new();
-    let e = h.add("Pay rent 7/12/2026 @3d,1d").await;
+    let e = h.add("Pay rent 7/12/2026 @3d,1d,!0").await;
     let path = format!("/api/v1/entries/{}", e["id"]);
 
     // Down from now until 2 hours after the 1-day alert (26 hours after
@@ -96,7 +96,7 @@ async fn after_a_restart_recent_alerts_go_out_late_and_old_ones_are_missed() {
 #[tokio::test]
 async fn failed_sends_retry_with_backoff_for_an_hour_then_fail() {
     let h = Harness::new();
-    let e = h.add("Renew permit 7/10/2026 @1d").await;
+    let e = h.add("Renew permit 7/10/2026 @1d,!0").await;
     let path = format!("/api/v1/entries/{}", e["id"]);
     let fire = utc(2026, 7, 9, 13, 0);
     h.ha.queue(std::iter::repeat_n(
@@ -121,7 +121,7 @@ async fn failed_sends_retry_with_backoff_for_an_hour_then_fail() {
 #[tokio::test]
 async fn a_permanent_failure_is_not_retried() {
     let h = Harness::new();
-    let e = h.add("Renew permit 7/10/2026 @1d").await;
+    let e = h.add("Renew permit 7/10/2026 @1d,!0").await;
     h.ha.queue([SendOutcome::Permanent("401 Unauthorized".into())]);
     h.tick_at(utc(2026, 7, 9, 13, 0)).await;
     h.tick_at(utc(2026, 7, 9, 15, 0)).await;
@@ -133,7 +133,7 @@ async fn a_permanent_failure_is_not_retried() {
 #[tokio::test]
 async fn a_retry_that_succeeds_is_sent() {
     let h = Harness::new();
-    let e = h.add("Renew permit 7/10/2026 @1d").await;
+    let e = h.add("Renew permit 7/10/2026 @1d,!0").await;
     h.ha.queue([SendOutcome::Retryable("timeout".into())]);
     let next = h.tick_at(utc(2026, 7, 9, 13, 0)).await.unwrap();
     h.tick_at(next).await;

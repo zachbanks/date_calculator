@@ -77,8 +77,9 @@ appear in either order:
   defaults to midnight. `now at 3pm` or `now @ 1400` still uses the
   given time, same as any other base. Missing fields default the same
   way a calendar app's "new event" date picker would:
-  - Full date (`2026-07-08`, `07/08/2026`, `12/17 2023`, `July 8, 2026`,
-    `8 July`): used as-is. A slash/dash date's year can be joined with a
+  - Full date (`2026-07-08`, `2026/07/08`, `07/08/2026`, `07.08.2026`,
+    `12/17 2023`, `July 8, 2026`, `8 July`): used as-is. A year-first
+    slash date needs a 4-digit year. A slash/dash date's year can be joined with a
     third `/`/`-` (`07/08/2026`) or just a space (`07/08 2026`). If the
     year is omitted entirely, the current year is assumed.
   - Year + month, day omitted (`2028-04`, `04/2028`, `April 2028`):
@@ -307,6 +308,11 @@ COUNTDOWN_PUBLIC_URL=https://countdown.example.ts.net \
 | `COUNTDOWN_PUSHOVER_TOKEN` / `_FILE` | Pushover application token. |
 | `COUNTDOWN_PUSHOVER_USER` / `_FILE` | Pushover user key. With the token, turns on `pushover`. |
 
+The Home Assistant and Pushover values can also be set in Settings →
+Notifications. Saved values override the environment and apply at once,
+with no restart. Saved secrets are never shown again; the page shows
+only where each one comes from. Send Test sends a test message.
+
 Every token and key can be given directly or as a `_FILE` path, for
 example a Docker secret. Keep them out of the repo. The server never
 logs them. Alert errors keep only the service's own reason (Pushover's
@@ -343,36 +349,65 @@ Calculator, Templates, Trash and Settings. The pages need no login,
 because the private network is the access boundary. Only `/api/v1`
 needs the token.
 
-- **Countdowns:** a quick-add field with a live preview, then one card
-  per entry, soonest first. Done entries are listed below. The cards
-  reload every minute. Click a card to see its alerts and to edit,
-  archive or delete it. After a delete or archive, an Undo button
-  shows at the top of the list.
-- **Calculator:** dcalc in the browser. Enter a start, an end and an
-  optional zone. It prints the same lines as dcalc.
+- **Countdowns:** a live clock (home zone, UTC offset, Zulu time, day
+  of the year, ISO week, and the next event counting down), a quick-add
+  field with a live preview, then one card per entry: the title, then
+  the days in large type. Cards are soonest first until you drag them
+  (or press Shift J / Shift K) into your own order; Sort by Date resets
+  it. Done entries are listed below. The cards reload every minute.
+  After a delete or archive, an Undo button shows at the top.
+- **Entry page:** a live timer (days, hours, minutes, seconds), the
+  alerts, and the edit form.
+- **Calculator:** dcalc in the browser. Type a start and an end in any
+  common format, or pick them with the calendar buttons (a typed time
+  is kept). Syntax Reference (or R) shows and hides the syntax sheet.
 - **Templates:** edit, create, delete, or make a template the default.
 - **Trash:** deleted and archived entries. Open one to restore it.
-- **Settings:** home zone, alert time and default channels.
+- **Settings:** home zone, alert time, default channels, notifications
+  and the calendar feed.
+
+The UI is keyboard-first. Cmd-K (Ctrl-K) opens the command bar: jump to
+a countdown or tab, run a command, or quick-add the typed line. Press ?
+for every shortcut. Some: N or / for a new countdown, J / K to move
+between cards, Enter to open, E to edit, A to archive, # to delete,
+U to undo, G then C, K, T, R or S to switch tabs, Cmd-Enter to save.
 
 htmx is vendored in `crates/countdown/assets/`, so the pages load no
-third-party scripts.
+third-party scripts. The rest of the browser code is TypeScript (see
+[Building](#building)). Asset links carry a content hash, so a new
+version is picked up at once.
+
+### Calendar feed
+
+Settings → Calendar has a private iCalendar link. Subscribe to it in
+Apple Calendar, Google Calendar, Fantastical or any app that takes a
+calendar URL. Active and done countdowns show as events: all-day for
+date-only entries, a 30-minute event for timed ones, and a yearly
+repeat when the entry repeats. Each alert also becomes an alarm on its
+event, so the calendar app reminds you at the same times. Apps refresh
+it about hourly. The link
+is a secret: anyone with it can read your countdowns. Reset Link
+replaces it, and the old one stops working.
 
 ### Quick add
 
 One line makes an entry: a title, then a date in dcalc syntax, then
-optional alert offsets and a template.
+optional alert offsets and a template. The preview waits for a date
+before it shows an error.
 
 ```
 Dentist recall 11/24/2026+90d @30d,7d #renewal
 Call mom next fri at 2pm
-Launch stream 7/20 9pm PST @1h,0
+Launch stream 7/20 9pm PST @1h
+Taxes 4/15 @!0       # no alert on the day
 Thing; 12/1          # ";" forces the split between title and date
 ```
 
 ### Alert offsets
 
-Offsets are comma-separated: `30m`, `2h`, `1d`, `1w`, `1mo`, `1y`, and
-`0` (at the time).
+Offsets are comma-separated: `30m`, `2h`, `1d`, `1w`, `1mo`, `1y`. An
+alert at the time itself (`0`, "Day Of") is always added; `!0` turns
+it off.
 
 **`m` means minutes here, and `mo` means months.** In dcalc date math,
 `+1m` means one month. The difference is deliberate: alert lead times
@@ -414,11 +449,23 @@ cargo build --release
 ./target/release/date_calculator 2026-01-01 2026-07-08
 ```
 
+The countdown web UI's browser code is TypeScript in
+`crates/countdown/web/src`. esbuild bundles it into
+`crates/countdown/assets/app.js`, which is committed, so `cargo build`
+and the Docker image need no Node. After changing the TypeScript:
+
+```bash
+cd crates/countdown/web
+npm ci            # once
+npm run build     # rebuild assets/app.js; commit it with the source
+```
+
 ## Testing
 
 ```bash
 cargo test --workspace          # unit + doc + integration tests
 cargo clippy --workspace --all-targets -- -D warnings
+cd crates/countdown/web && npm run check   # tsc, node tests, bundle is current
 ```
 
 ## Design

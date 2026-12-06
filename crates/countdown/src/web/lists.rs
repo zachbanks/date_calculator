@@ -1,15 +1,20 @@
-//! The list pages: Countdowns (with quick add and undo) and Trash.
+//! The list pages: Countdowns (with quick add, undo and card order),
+//! Trash, and the command bar's entry list.
 
-use super::cards::{cards, preview as preview_line, quick_add as quick_add_form};
-use super::layout::{error_line, page};
-use super::{AppState, WebResult, rerender};
+use super::cards::{
+    cards, guide, preview as preview_line, preview_hint, quick_add as quick_add_form,
+};
+use super::layout::{error_line, page, title_case};
+use super::{AppState, WebError, WebResult, rerender};
 use crate::app::{App, AppResult, EntryInput};
 use crate::model::EntryState;
 use crate::view::EntryView;
+use axum::Json;
 use axum::extract::{Form, Query, State};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use maud::{Markup, html};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// How often an open Countdowns page reloads its cards, so countdowns
 /// and alert chips stay current.
@@ -27,29 +32,41 @@ pub struct LineForm {
     line: String,
 }
 
-/// Active and Done cards, soonest first.
+/// Active and Done cards, soonest first unless dragged into an order.
 struct Lists {
     active: Vec<EntryView>,
     done: Vec<EntryView>,
+    custom_order: bool,
+    /// The clock banner, for the full page.
+    clock: Markup,
 }
 
 impl Lists {
     fn load(app: &App) -> AppResult<Lists> {
+        let now = app.now();
+        let active = app.entries(EntryState::Active)?;
+        let next = super::clock::soonest(&active, now);
+        let clock = super::clock::banner(now, app.home_zone()?, next);
         Ok(Lists {
-            active: app.entries(EntryState::Active)?,
+            clock,
+            active,
             done: app.entries(EntryState::Done)?,
+            custom_order: app.has_card_order()?,
         })
     }
 
     fn markup(&self) -> Markup {
         html! {
             @if self.active.is_empty() {
-                p.help { "Nothing counting down yet. Add a date above." }
+                div.empty {
+                    p { "Nothing counting down yet." }
+                    p.help { "Type a name and a date in New Countdown, or press N." }
+                }
             }
-            (cards(&self.active))
+            (cards(&self.active, true))
             @if !self.done.is_empty() {
-                h2 { "Done" }
-                (cards(&self.done))
+                h2.section-label { "Done" }
+                (cards(&self.done, false))
             }
         }
     }
@@ -80,9 +97,28 @@ fn countdowns_page(
         "Countdowns",
         "/",
         html! {
-            @if let Some(entry) = undo { (undo_bar(entry)) }
-            (quick_add_form(line, error))
-            div hx-get="/cards" hx-trigger=(REFRESH) { (lists.markup()) }
+            (lists.clock)
+            div.board {
+                aside.side {
+                    h2.section-label { "New Countdown" kbd.hint-key { "N" } }
+                    (quick_add_form(line, error))
+                    (guide())
+                }
+                section.list {
+                    @if let Some(entry) = undo { (undo_bar(entry)) }
+                    div.list-head {
+                        h1 { "Countdowns" span.total { (lists.active.len()) } }
+                        @if lists.custom_order {
+                            form method="post" action="/cards/order/reset" {
+                                button.plain.small type="submit" { "Sort by Date" }
+                            }
+                        } @else {
+                            span.help.desktop-only { "Drag Cards to Reorder" }
+                        }
+                    }
+                    div #card-lists hx-get="/cards" hx-trigger=(REFRESH) { (lists.markup()) }
+                }
+            }
         },
     )
 }
@@ -97,8 +133,8 @@ fn undo_bar(entry: &EntryView) -> Markup {
     html! {
         div.row.undo role="status" {
             span { "“" (entry.title) "” " (moved) "." }
-            form method="post" action={ "/entries/" (entry.id) "/restore" } {
-                button.plain type="submit" { "Undo" }
+            form #undo method="post" action={ "/entries/" (entry.id) "/restore" } {
+                button.plain.small type="submit" { "Undo" kbd { "U" } }
             }
         }
     }
@@ -124,15 +160,62 @@ pub async fn quick_add(State(app): State<AppState>, Form(form): Form<LineForm>) 
     }
 }
 
-/// The live preview under the quick-add field (an htmx fragment).
+/// The live preview under the quick-add field (an htmx fragment). A
+/// line without a title or date yet gets a hint, not an error.
 pub async fn preview(State(app): State<AppState>, Query(form): Query<LineForm>) -> Markup {
     if form.line.trim().is_empty() {
         return html! {};
     }
     match app.preview_line(&form.line) {
         Ok(parsed) => preview_line(&parsed),
+        Err(err) if err.incomplete => preview_hint(),
         Err(err) => error_line(Some(&err.message)),
     }
+}
+
+#[derive(Deserialize)]
+pub struct OrderForm {
+    #[serde(default)]
+    ids: String,
+}
+
+/// Saves the card order after a drag.
+pub async fn set_order(State(app): State<AppState>, Form(form): Form<OrderForm>) -> Response {
+    match app.set_card_order(&form.ids) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => WebError::from(err).into_response(),
+    }
+}
+
+/// Back to soonest first.
+pub async fn reset_order(State(app): State<AppState>) -> Response {
+    match app.reset_card_order() {
+        Ok(()) => Redirect::to("/").into_response(),
+        Err(err) => WebError::from(err).into_response(),
+    }
+}
+
+/// One command-bar row for an entry.
+#[derive(Serialize)]
+pub struct PaletteItem {
+    title: String,
+    url: String,
+    /// "42 Days · Tuesday, December 1, 2026".
+    when: String,
+}
+
+/// The active entries, for the command bar.
+pub async fn palette(State(app): State<AppState>) -> Result<Json<Vec<PaletteItem>>, WebError> {
+    let items = app
+        .entries(EntryState::Active)?
+        .into_iter()
+        .map(|e| PaletteItem {
+            when: format!("{} · {}", title_case(&e.countdown.text()), e.target.when),
+            url: format!("/entries/{}", e.id),
+            title: e.title,
+        })
+        .collect();
+    Ok(Json(items))
 }
 
 /// Trash (kept 30 days) and the archive.
@@ -143,13 +226,13 @@ pub async fn trash(State(app): State<AppState>) -> WebResult {
         "Trash",
         "/trash",
         html! {
-            h1 { "Trash" }
+            div.list-head { h1 { "Trash" } }
             p.help { "Deleted entries are kept for 30 days. Open one to restore it." }
             @if trashed.is_empty() { p.help { "Trash is empty." } }
-            (cards(&trashed))
+            (cards(&trashed, false))
             @if !archived.is_empty() {
-                h2 { "Archived" }
-                (cards(&archived))
+                h2.section-label { "Archived" }
+                (cards(&archived, false))
             }
         },
     ))

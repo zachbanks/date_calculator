@@ -48,7 +48,7 @@ fn alert_offsets_and_template_options() {
     let q = parse("Passport renewal 3/1/2027 @90d,30d #renewal").unwrap();
     assert_eq!(q.title, "Passport renewal");
     assert_eq!(q.date_text, "3/1/2027");
-    assert_eq!(q.offsets, Some(parse_offsets("90d,30d").unwrap()));
+    assert_eq!(q.offsets, Some(parse_offsets("90d,30d,0").unwrap()));
     assert_eq!(q.template.as_deref(), Some("renewal"));
 }
 
@@ -57,7 +57,7 @@ fn at_connector_is_still_a_time_not_an_option() {
     let q = parse("Standup td @ 9am @15m").unwrap();
     assert_eq!(q.title, "Standup");
     assert_eq!(q.date_text, "td @ 9am");
-    assert_eq!(q.offsets, Some(parse_offsets("15m").unwrap()));
+    assert_eq!(q.offsets, Some(parse_offsets("15m,0").unwrap()));
 }
 
 #[test]
@@ -102,4 +102,11 @@ fn zone_errors_are_reported_not_swallowed() {
         parse("Launch 9pm XST"),
         Err(QuickAddError::BadDate { .. })
     ));
+}
+
+#[test]
+fn the_day_of_alert_is_implied_unless_skipped() {
+    let q = parse("Trash day 12/9 @1d,!0").unwrap();
+    assert_eq!(q.offsets, Some(parse_offsets("1d").unwrap()));
+    assert_eq!(parse("Trash day 12/9").unwrap().offsets, None);
 }

@@ -18,7 +18,7 @@ async fn timed_entries_count_down_in_hours_under_two_days() {
 #[tokio::test]
 async fn editing_the_date_recomputes_pending_alerts_and_skips_past_ones() {
     let h = Harness::new();
-    let e = h.add("Lease end 12/1/2026 @7d").await;
+    let e = h.add("Lease end 12/1/2026 @7d,!0").await;
     let path = format!("/api/v1/entries/{}", e["id"]);
 
     let (status, e) = h.patch(&path, json!({ "date": "12/10/2026" })).await;
@@ -36,7 +36,7 @@ async fn editing_the_date_recomputes_pending_alerts_and_skips_past_ones() {
 #[tokio::test]
 async fn sent_alerts_stay_sent_after_an_edit() {
     let h = Harness::new();
-    let e = h.add("Trip 7/20/2026 @7d,1d").await;
+    let e = h.add("Trip 7/20/2026 @7d,1d,!0").await;
     let path = format!("/api/v1/entries/{}", e["id"]);
     h.tick_at(utc(2026, 7, 13, 13, 0)).await;
     assert_eq!(h.ha.titles(), vec!["Trip: 7 days"]);

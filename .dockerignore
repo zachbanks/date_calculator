@@ -6,3 +6,4 @@ docs
 **/*.db-*
 .env
 .env.*
+**/node_modules

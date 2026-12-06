@@ -167,6 +167,41 @@ pub fn parse_offsets(s: &str) -> Result<Vec<AlertOffset>, AlertOffsetError> {
     Ok(offsets)
 }
 
+/// Parses an alert list as people type it: offsets like `"30d,7d"`,
+/// where the day-of alert (`0`) is implied. A `!0` item skips it. An
+/// empty list is just the day-of alert.
+pub fn parse_alert_list(s: &str) -> Result<Vec<AlertOffset>, AlertOffsetError> {
+    let mut day_of = true;
+    let mut offsets = Vec::new();
+    for item in s.split(',').map(str::trim).filter(|i| !i.is_empty()) {
+        if item == "!0" {
+            day_of = false;
+        } else {
+            offsets.push(item.parse()?);
+        }
+    }
+    offsets.retain(|o: &AlertOffset| !o.is_zero());
+    if day_of {
+        offsets.push(AlertOffset::ZERO);
+    }
+    normalize_offsets(&mut offsets);
+    Ok(offsets)
+}
+
+/// The inverse of [`parse_alert_list`]: the lead offsets, plus `!0`
+/// when there is no day-of alert.
+pub fn format_alert_list(offsets: &[AlertOffset]) -> String {
+    let mut items: Vec<String> = offsets
+        .iter()
+        .filter(|o| !o.is_zero())
+        .map(ToString::to_string)
+        .collect();
+    if !offsets.iter().any(|o| o.is_zero()) {
+        items.push("!0".into());
+    }
+    items.join(",")
+}
+
 /// Drops duplicates and orders longest lead time first.
 pub fn normalize_offsets(offsets: &mut Vec<AlertOffset>) {
     offsets.sort_by_key(|o| (std::cmp::Reverse(o.approx_minutes()), o.unit));

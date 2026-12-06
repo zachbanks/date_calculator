@@ -64,6 +64,23 @@ impl Harness {
         harness
     }
 
+    /// Like [`Harness::new`], but with the real senders, built from the
+    /// saved notification settings over the `env` defaults.
+    pub fn configured(env: countdown::sender::NotifyConfig) -> Harness {
+        let mut harness = Harness::new();
+        let app = App::new(
+            Store::open(&harness.db_path()).unwrap(),
+            harness.clock.clone(),
+            Senders::new(),
+            AppConfig {
+                api_token: TOKEN.into(),
+                public_url: PUBLIC_URL.into(),
+            },
+        );
+        harness.app = Arc::new(app.with_configured_senders(env).unwrap());
+        harness
+    }
+
     /// Simulates a restart: a new app on the same database file, with
     /// fresh senders.
     pub fn restart(&mut self) {

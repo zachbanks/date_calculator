@@ -1,10 +1,10 @@
 //! The Templates and Settings pages.
 
 use super::layout::{
-    blank_none, channel_list, channels_field, choice, error_line, offsets_help, page, text_field,
-    yes_no,
+    alert_list_text, blank_none, channel_list, channels_field, choice, error_line, offsets_help,
+    page, text_field, yes_no,
 };
-use super::{AppState, WebResult, rerender};
+use super::{AppState, WebResult, notify, rerender};
 use crate::app::{AppResult, SettingsInput, TemplateInput, TemplateView};
 use axum::extract::{Form, Path, State};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -29,7 +29,7 @@ impl TemplateForm {
     fn from_view(template: &TemplateView) -> TemplateForm {
         TemplateForm {
             name: template.name.clone(),
-            offsets: template.offsets.join(","),
+            offsets: alert_list_text(&template.offsets),
             channels: template
                 .channels
                 .as_deref()
@@ -113,15 +113,19 @@ fn templates_page(templates: &[TemplateView], new: &TemplateForm, error: Option<
         "Templates",
         "/templates",
         html! {
-            h1 { "Templates" }
+            div.list-head { h1 { "Templates" } }
             (error_line(error))
             p.help {
                 "Entries without a #template use the default. Changing a template "
                 "re-plans the alerts of every entry that uses it."
             }
-            @for template in templates { (template_section(template)) }
-            h2 { "New template" }
-            (template_form("/templates", new, "Create"))
+            div.panel-grid {
+                @for template in templates { (template_section(template)) }
+                section.panel {
+                    h2 { "New Template" }
+                    (template_form("/templates", new, "Create"))
+                }
+            }
         },
     )
 }
@@ -129,15 +133,17 @@ fn templates_page(templates: &[TemplateView], new: &TemplateForm, error: Option<
 fn template_section(template: &TemplateView) -> Markup {
     let base = format!("/templates/{}", template.id);
     html! {
-        h2 { (template.name) @if template.is_default { " · default" } }
-        (template_form(&base, &TemplateForm::from_view(template), "Save"))
-        @if !template.is_default {
-            div.row {
-                form method="post" action={ (base) "/default" } {
-                    button.plain type="submit" { "Make default" }
-                }
-                form method="post" action={ (base) "/delete" } {
-                    button.danger type="submit" { "Delete" }
+        section.panel {
+            h2 { (template.name) @if template.is_default { " " span.chip.sent { "Default" } } }
+            (template_form(&base, &TemplateForm::from_view(template), "Save"))
+            @if !template.is_default {
+                div.row.actions {
+                    form method="post" action={ (base) "/default" } {
+                        button.plain.small type="submit" { "Make Default" }
+                    }
+                    form method="post" action={ (base) "/delete" } {
+                        button.danger.small type="submit" { "Delete" }
+                    }
                 }
             }
         }
@@ -148,13 +154,16 @@ fn template_form(action: &str, form: &TemplateForm, submit: &str) -> Markup {
     html! {
         form.stack method="post" action=(action) {
             (text_field("Name", "name", &form.name, ""))
-            (text_field("Alert offsets", "offsets", &form.offsets, ""))
+            (text_field("Alerts", "offsets", &form.offsets, "30d,7d,1d"))
             (offsets_help())
-            (text_field("Channels", "channels", &form.channels, "from settings"))
-            span.help { "ha, pushover, or none. Blank uses the default channels from Settings." }
-            (text_field("Color", "color", &form.color, "#3b6fe0"))
-            (choice("priority", "Priority", &form.priority, &[("normal", "Normal"), ("high", "High")]))
-            (choice("repeats", "Repeat yearly", &form.repeats, &[("no", "No"), ("yes", "Yes")]))
+            (text_field("Channels", "channels", &form.channels, "From Settings"))
+            span.help { "ha, pushover, both (ha,pushover) or none. Blank uses Settings." }
+            div.two {
+                (text_field("Color", "color", &form.color, "#e0a526"))
+                (choice("priority", "Priority", &form.priority,
+                    &[("normal", "Normal"), ("high", "High")]))
+            }
+            (choice("repeats", "Repeat Yearly", &form.repeats, &[("no", "No"), ("yes", "Yes")]))
             button type="submit" { (submit) }
         }
     }
@@ -172,13 +181,31 @@ pub struct SettingsForm {
 
 /// The Settings page.
 pub async fn settings(State(app): State<AppState>) -> WebResult {
+    Ok(settings_markup(&app, None, None)?)
+}
+
+/// The Settings page with the saved values. `general` is a typed
+/// General form to show again, with its error.
+pub fn settings_markup(
+    app: &AppState,
+    general: Option<(&SettingsForm, &str)>,
+    notify_error: Option<&str>,
+) -> AppResult<Markup> {
     let current = app.settings_view()?;
-    let form = SettingsForm {
+    let saved = SettingsForm {
         home_zone: current.home_zone,
         alert_time: current.alert_time,
         default_channels: channel_list(&current.default_channels),
     };
-    Ok(settings_page(&form, None))
+    let (form, error) = match general {
+        Some((form, error)) => (form, Some(error)),
+        None => (&saved, None),
+    };
+    let sections = html! {
+        (notify::section(&app.notify_view()?, notify_error))
+        (super::calendar::section(&app.config.public_url, &app.calendar_token()?))
+    };
+    Ok(settings_page(form, error, &sections))
 }
 
 /// Saves the settings; on error, the page again with the form as typed.
@@ -193,24 +220,34 @@ pub async fn save_settings(
     };
     match app.update_settings(input) {
         Ok(_) => Redirect::to("/settings").into_response(),
-        Err(err) => rerender(err, |message| Ok(settings_page(&form, Some(message)))),
+        Err(err) => rerender(err, |message| {
+            settings_markup(&app, Some((&form, message)), None)
+        }),
     }
 }
 
-fn settings_page(form: &SettingsForm, error: Option<&str>) -> Markup {
+fn settings_page(form: &SettingsForm, error: Option<&str>, sections: &Markup) -> Markup {
     page(
         "Settings",
         "/settings",
         html! {
-            h1 { "Settings" }
-            (error_line(error))
-            form.stack method="post" action="/settings" {
-                (text_field("Home time zone (IANA)", "home_zone", &form.home_zone, ""))
-                (text_field("Alert time for all-day entries (HH:MM)", "alert_time",
-                    &form.alert_time, ""))
-                (text_field("Default channels", "default_channels", &form.default_channels, ""))
-                span.help { "ha, pushover, or none." }
-                button type="submit" { "Save" }
+            div.list-head { h1 { "Settings" } }
+            div.panel-grid {
+                section.panel {
+                    h2 { "General" }
+                    (error_line(error))
+                    form.stack method="post" action="/settings" {
+                        (text_field("Home Time Zone", "home_zone", &form.home_zone,
+                            "America/New_York"))
+                        (text_field("Alert Time for All-Day Entries", "alert_time",
+                            &form.alert_time, "09:00"))
+                        (text_field("Default Channels", "default_channels",
+                            &form.default_channels, "ha"))
+                        span.help { "ha, pushover, both (ha,pushover), or none." }
+                        button type="submit" { "Save" }
+                    }
+                }
+                (sections)
             }
         },
     )

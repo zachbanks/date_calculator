@@ -237,6 +237,6 @@ async fn a_due_alert_reaches_home_assistant_end_to_end() {
     let path = format!("/api/v1/entries/{}", entry["id"]);
     assert_eq!(
         alert_statuses(&h.get(&path).await),
-        pairs(&[("1d", "sent")])
+        pairs(&[("1d", "sent"), ("0", "pending")])
     );
 }

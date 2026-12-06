@@ -6,7 +6,7 @@ use crate::model::{
     Alert, AlertStatus, Channel, Entry, EntryState, Priority, Template, parse_channels,
 };
 use chrono::{DateTime, NaiveDateTime, Utc};
-use datekit_core::alert::{AlertOffset, parse_offsets};
+use datekit_core::alert::{AlertOffset, AlertOffsetError, parse_offsets};
 use rusqlite::Row;
 
 const UTC_FORMAT: &str = "%Y-%m-%dT%H:%M:%SZ";
@@ -30,6 +30,14 @@ pub fn opt_ts(s: Option<String>) -> StoreResult<Option<DateTime<Utc>>> {
 /// A wall-clock time as stored.
 pub fn local_text(t: NaiveDateTime) -> String {
     t.format(LOCAL_FORMAT).to_string()
+}
+
+/// Stored offsets; an empty list (no alerts at all) is stored as "".
+fn stored_offsets(text: &str) -> Result<Vec<AlertOffset>, AlertOffsetError> {
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    parse_offsets(text)
 }
 
 pub fn corrupt<T, E: std::fmt::Display>(r: Result<T, E>) -> StoreResult<T> {
@@ -68,7 +76,7 @@ impl RawTemplate {
         Ok(Template {
             id: self.id,
             name: self.name,
-            offsets: corrupt(parse_offsets(&self.offsets))?,
+            offsets: corrupt(stored_offsets(&self.offsets))?,
             channels: corrupt(self.channels.as_deref().map(parse_channels).transpose())?,
             color: self.color,
             priority: corrupt(self.priority.parse())?,
@@ -144,7 +152,7 @@ impl RawEntry {
             urls: corrupt(serde_json::from_str(&self.urls))?,
             template_id: self.template_id,
             color: self.color,
-            offsets: corrupt(self.offsets.as_deref().map(parse_offsets).transpose())?,
+            offsets: corrupt(self.offsets.as_deref().map(stored_offsets).transpose())?,
             channels: corrupt(self.channels.as_deref().map(parse_channels).transpose())?,
             priority: corrupt(
                 self.priority

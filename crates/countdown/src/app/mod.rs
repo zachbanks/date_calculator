@@ -1,23 +1,25 @@
 //! The countdown application: every operation the API performs, plus the
 //! scheduler tick. Time comes only from the injected clock.
 
+mod calendar;
 mod error;
 mod input;
+mod notify;
+mod order;
+mod tick;
 mod types;
 
 pub use error::{AppError, AppResult};
+pub use notify::{NotifyInput, NotifyView, SecretChange, Source};
 pub use types::{
     EntryInput, ParseInput, ParseResult, QuickAddPreview, SettingsInput, SettingsView,
     TemplateInput, TemplateView,
 };
 
 use crate::clock::Clock;
-use crate::model::{AlertStatus, Entry, EntryState, Priority, Settings, Template};
-use crate::schedule::{
-    self, Due, TRASH_KEEP, advance_occurrence, classify, effective, plan, record_outcome, refresh,
-    refresh_all,
-};
-use crate::sender::{SendOutcome, Senders};
+use crate::model::{Entry, EntryState, Priority, Settings, Template};
+use crate::schedule::{advance_occurrence, effective, plan, refresh, refresh_all};
+use crate::sender::{NotifyConfig, Senders};
 use crate::store::Store;
 use crate::view::{AlertView, EntryView, TargetView, countdown};
 use chrono::{DateTime, NaiveDateTime, NaiveTime, Utc};
@@ -28,7 +30,7 @@ use datekit_core::zone::ZoneTable;
 use input::{
     apply_entry_input, apply_template_input, ensure_unique_name, new_entry, settings_channels,
 };
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use tokio::sync::Notify;
 
 /// Server configuration that isn't stored in the database.
@@ -43,21 +45,28 @@ pub struct AppConfig {
 pub struct App {
     store: Mutex<Store>,
     clock: Arc<dyn Clock>,
-    senders: Senders,
+    senders: RwLock<Senders>,
+    /// Server-environment sender details; `Some` once the senders are
+    /// built from settings (see `with_configured_senders`).
+    env_notify: Option<NotifyConfig>,
     pub config: AppConfig,
     wake: Notify,
-    tick_lock: tokio::sync::Mutex<()>,
+    /// One tick at a time; false until the first tick after an upgrade
+    /// has re-planned every entry's alerts.
+    tick_lock: tokio::sync::Mutex<bool>,
 }
 
 impl App {
     pub fn new(store: Store, clock: Arc<dyn Clock>, senders: Senders, config: AppConfig) -> App {
+        let planned = !store.upgraded();
         App {
             store: Mutex::new(store),
             clock,
-            senders,
+            senders: RwLock::new(senders),
+            env_notify: None,
             config,
             wake: Notify::new(),
-            tick_lock: tokio::sync::Mutex::new(()),
+            tick_lock: tokio::sync::Mutex::new(planned),
         }
     }
 
@@ -85,6 +94,11 @@ impl App {
     }
 
     // ----- settings -----
+
+    /// The home time zone from Settings.
+    pub fn home_zone(&self) -> AppResult<chrono_tz::Tz> {
+        Ok(self.db().settings()?.home_zone)
+    }
 
     pub fn settings_view(&self) -> AppResult<SettingsView> {
         let s = self.db().settings()?;
@@ -250,7 +264,7 @@ impl App {
             .collect::<AppResult<Vec<_>>>()?;
         views.sort_by_key(|v| v.target.instant);
         match state {
-            EntryState::Active => {}
+            EntryState::Active => order::apply(&db, &mut views)?,
             EntryState::Trashed => views.sort_by_key(|v| std::cmp::Reverse(v.trashed_at)),
             _ => views.reverse(),
         }
@@ -394,60 +408,6 @@ impl App {
             channels: eff.channels.clone(),
             alerts,
         })
-    }
-
-    // ----- scheduler -----
-
-    /// Does everything that is due at the clock's current time: purge
-    /// old trash, send (or mark missed) due alerts, and roll finished
-    /// occurrences. Returns when there is next work to do.
-    pub async fn tick(&self) -> AppResult<Option<DateTime<Utc>>> {
-        let _one_at_a_time = self.tick_lock.lock().await;
-        let now = self.now();
-        let due = {
-            let db = self.db();
-            db.purge_trash(now - TRASH_KEEP)?;
-            db.due_alerts(now)?
-        };
-        for alert in due {
-            self.deliver(alert, now).await?;
-        }
-        let db = self.db();
-        let settings = db.settings()?;
-        schedule::roll_finished(&db, &settings, now)?;
-        Ok(schedule::next_wake(&db, &settings)?)
-    }
-
-    /// Sends one due alert (or marks it missed) and records the outcome.
-    async fn deliver(&self, mut alert: crate::model::Alert, now: DateTime<Utc>) -> AppResult<()> {
-        let (entry, eff, settings) = {
-            let db = self.db();
-            let Some(entry) = db.entry(alert.entry_id)? else {
-                return Ok(());
-            };
-            let settings = db.settings()?;
-            (entry.clone(), effective(&db, &entry, &settings)?, settings)
-        };
-        match classify(&alert, now) {
-            Due::Missed => alert.status = AlertStatus::Missed,
-            Due::Send { late } => {
-                alert.late = late;
-                let message =
-                    schedule::message(&entry, &eff, &alert, &settings, &self.config.public_url);
-                let outcome = match self.senders.get(&alert.channel) {
-                    Some(sender) => sender.send(&message).await,
-                    None => SendOutcome::Permanent(format!(
-                        "{} is not configured on the server",
-                        alert.channel.display_name()
-                    )),
-                };
-                if let SendOutcome::Retryable(e) | SendOutcome::Permanent(e) = &outcome {
-                    tracing::warn!(entry = entry.id, channel = %alert.channel, "send failed: {e}");
-                }
-                record_outcome(&mut alert, outcome, now);
-            }
-        }
-        Ok(self.db().update_alert(&alert)?)
     }
 }
 

@@ -9,10 +9,11 @@
 //!    (before any options). A `;` forces the split: everything before it
 //!    is the title, everything after it is the date.
 //! 3. Options, at the end: `@<offsets>` (alert offsets, see
-//!    [`crate::alert`]) and `#<template>`. A bare `@` is still dcalc's
-//!    time connector (`td @ 9am`), not an option.
+//!    [`crate::alert::parse_alert_list`]; the day-of alert is implied)
+//!    and `#<template>`. A bare `@` is still dcalc's time connector
+//!    (`td @ 9am`), not an option.
 
-use crate::alert::{AlertOffset, AlertOffsetError, normalize_offsets, parse_offsets};
+use crate::alert::{AlertOffset, AlertOffsetError, parse_alert_list};
 use crate::date_expr::{DateExprError, ParseContext, ParsedExpr, parse_expr};
 use chrono::NaiveDateTime;
 use std::fmt;
@@ -106,13 +107,12 @@ type Options = (String, Option<Vec<AlertOffset>>, Option<String>);
 /// Strips trailing `@offsets` and `#template` words off the line.
 fn split_options(line: &str) -> Result<Options, QuickAddError> {
     let mut words: Vec<&str> = line.split_whitespace().collect();
-    let mut offsets: Option<Vec<AlertOffset>> = None;
+    let mut raw_offsets: Option<Vec<&str>> = None;
     let mut template = None;
 
     while let Some(&last) = words.last() {
         if let Some(list) = last.strip_prefix('@').filter(|l| !l.is_empty()) {
-            let parsed = parse_offsets(list).map_err(QuickAddError::BadOffsets)?;
-            offsets.get_or_insert_with(Vec::new).extend(parsed);
+            raw_offsets.get_or_insert_with(Vec::new).push(list);
         } else if let Some(name) = last.strip_prefix('#') {
             let valid = !name.is_empty()
                 && name
@@ -128,9 +128,11 @@ fn split_options(line: &str) -> Result<Options, QuickAddError> {
         words.pop();
     }
 
-    if let Some(list) = offsets.as_mut() {
-        normalize_offsets(list);
-    }
+    // The day-of alert is implied unless an `@` list skips it with `!0`.
+    let offsets = raw_offsets
+        .map(|lists| parse_alert_list(&lists.join(",")))
+        .transpose()
+        .map_err(QuickAddError::BadOffsets)?;
     Ok((words.join(" "), offsets, template))
 }
 

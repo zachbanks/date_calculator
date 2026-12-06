@@ -1,8 +1,8 @@
 //! The entry page: details, alerts, the edit form and state actions.
 
 use super::layout::{
-    blank_none, breakdown, channel_list, channels_field, choice, error_line, offsets_help, page,
-    parse_yes_no, status_chip, text_field, when, yes_no,
+    alert_list_text, blank_none, breakdown, channel_list, channels_field, choice, error_line,
+    offsets_help, page, parse_yes_no, status_chip, text_field, title_case, when, yes_no,
 };
 use super::{AppState, WebResult, rerender};
 use crate::app::{EntryInput, TemplateView};
@@ -45,7 +45,7 @@ impl EntryForm {
             urls: Some(entry.urls.join("\n")),
             template: entry.template.clone().filter(|_| overrides.template),
             color: entry.color.clone().filter(|_| overrides.color),
-            offsets: overrides.offsets.then(|| entry.offsets.join(",")),
+            offsets: overrides.offsets.then(|| alert_list_text(&entry.offsets)),
             channels: overrides.channels.then(|| channel_list(&entry.channels)),
             priority: overrides.priority.then(|| entry.priority.to_string()),
             repeats: overrides
@@ -140,20 +140,37 @@ fn entry_page(
         &entry.title,
         "/",
         html! {
-            (summary(entry))
-            (alerts(entry))
-            h2 { "Edit" }
-            (error_line(error))
-            (edit_form(entry, form, templates))
-            (actions(entry))
+            div.entry-grid {
+                section.panel.hero {
+                    (summary(entry))
+                    (alerts(entry))
+                    (actions(entry))
+                }
+                section.panel #edit {
+                    h2 { "Edit" }
+                    (error_line(error))
+                    (edit_form(entry, form, templates))
+                }
+            }
         },
     )
 }
 
 fn summary(entry: &EntryView) -> Markup {
+    let target = entry
+        .target
+        .instant
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     html! {
-        h1 { (entry.title) }
-        p { span.num { (entry.countdown.text()) } " · " (when(&entry.target)) }
+        a.back href="/" { "← Countdowns" kbd { "B" } }
+        h1.entry-title { (entry.title) }
+        div.when { (when(&entry.target)) }
+        div.timer data-target=(target) data-all-day[!entry.target.has_time] {
+            @for unit in ["Days", "Hours", "Minutes", "Seconds"] {
+                div.block { span.num { "--" } span.unit { (unit) } }
+            }
+        }
+        div.timer-caption { (title_case(&entry.countdown.text())) }
         (breakdown(&entry.countdown))
         @if !entry.note.is_empty() { p { (linkify(&entry.note)) } }
         @if !entry.urls.is_empty() {
@@ -164,17 +181,17 @@ fn summary(entry: &EntryView) -> Markup {
 
 fn alerts(entry: &EntryView) -> Markup {
     html! {
-        h2 { "Alerts" }
+        h2.section-label { "Alerts" }
         @if entry.alerts.is_empty() { p.help { "No alerts." } }
-        table {
+        table.alerts {
             @for alert in &entry.alerts {
                 tr {
                     td { (status_chip(alert)) }
-                    td { (alert.label) }
+                    td { (title_case(&alert.label)) }
                     td { (alert.fire_at_home) }
                     td { (alert.channel.display_name()) }
                     td {
-                        (alert.status.as_str())
+                        (alert.status.label())
                         @if let Some(err) = &alert.last_error { span.error { " · " (err) } }
                     }
                 }
@@ -185,25 +202,29 @@ fn alerts(entry: &EntryView) -> Markup {
 
 fn edit_form(entry: &EntryView, form: &EntryForm, templates: &[TemplateView]) -> Markup {
     let value = |v: &Option<String>| v.clone().unwrap_or_default();
-    let inherited_offsets = format!("from template: {}", entry.offsets.join(","));
-    let inherited_channels = format!("from template: {}", channel_list(&entry.channels));
+    let inherited_offsets = format!("From Template: {}", alert_list_text(&entry.offsets));
+    let inherited_channels = format!("From Template: {}", channel_list(&entry.channels));
     html! {
         form.stack method="post" action={ "/entries/" (entry.id) } {
             (text_field("Title", "title", &value(&form.title), ""))
-            (text_field("Date (dcalc syntax)", "date", &value(&form.date), ""))
+            (text_field("Date", "date", &value(&form.date), "12/25, next fri 9am, +30d"))
             label { "Note" textarea name="note" rows="3" { (value(&form.note)) } }
-            label { "URLs (one per line)" textarea name="urls" rows="2" { (value(&form.urls)) } }
-            (template_choice(form.template.as_deref(), templates))
-            (text_field("Alert offsets", "offsets", &value(&form.offsets), &inherited_offsets))
+            label { "Links (One per Line)" textarea name="urls" rows="2" { (value(&form.urls)) } }
+            div.two {
+                (template_choice(form.template.as_deref(), templates))
+                (text_field("Color", "color", &value(&form.color), "#e0a526"))
+            }
+            (text_field("Alerts", "offsets", &value(&form.offsets), &inherited_offsets))
             (offsets_help())
             (text_field("Channels", "channels", &value(&form.channels), &inherited_channels))
-            span.help { "ha, pushover, or none. Blank follows the template." }
-            (text_field("Color", "color", &value(&form.color), "#3b6fe0"))
-            (choice("priority", "Priority", &value(&form.priority),
-                &[("", "From template"), ("normal", "Normal"), ("high", "High")]))
-            (choice("repeats", "Repeat yearly", &value(&form.repeats),
-                &[("", "From template"), ("yes", "Yes"), ("no", "No")]))
-            button type="submit" { "Save" }
+            span.help { "ha, pushover, both (ha,pushover) or none. Blank follows the template." }
+            div.two {
+                (choice("priority", "Priority", &value(&form.priority),
+                    &[("", "From Template"), ("normal", "Normal"), ("high", "High")]))
+                (choice("repeats", "Repeat Yearly", &value(&form.repeats),
+                    &[("", "From Template"), ("yes", "Yes"), ("no", "No")]))
+            }
+            button type="submit" { "Save" kbd { "⌘↵" } }
         }
     }
 }
@@ -214,7 +235,7 @@ fn template_choice(current: Option<&str>, templates: &[TemplateView]) -> Markup 
     html! {
         label { "Template"
             select name="template" {
-                option value="" selected[current.is_none()] { "Follow the default" }
+                option value="" selected[current.is_none()] { "Follow the Default" }
                 @for template in templates {
                     option value=(template.name) selected[current == Some(template.name.as_str())] {
                         (template.name)
@@ -229,19 +250,19 @@ fn actions(entry: &EntryView) -> Markup {
     let base = format!("/entries/{}", entry.id);
     let restorable = matches!(entry.state, EntryState::Trashed | EntryState::Archived);
     html! {
-        div.row style="margin-top: 1.5rem" {
+        div.row.actions {
             @if restorable {
                 form method="post" action={ (base) "/restore" } {
                     button type="submit" { "Restore" }
                 }
             } @else {
                 form method="post" action={ (base) "/archive" } {
-                    button.plain type="submit" { "Archive" }
+                    button.plain type="submit" { "Archive" kbd { "A" } }
                 }
             }
             @if entry.state != EntryState::Trashed {
                 form method="post" action={ (base) "/trash" } {
-                    button.danger type="submit" { "Delete" }
+                    button.danger type="submit" { "Delete" kbd { "#" } }
                 }
             }
         }

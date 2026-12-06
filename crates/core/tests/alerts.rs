@@ -2,7 +2,9 @@
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
-use datekit_core::alert::{AlertOffset, OffsetUnit, fire_time, parse_offsets};
+use datekit_core::alert::{
+    AlertOffset, OffsetUnit, fire_time, format_alert_list, parse_alert_list, parse_offsets,
+};
 use datekit_core::date_expr::{ParseContext, ParsedExpr, parse_expr};
 
 const HOME: Tz = Tz::America__New_York;
@@ -128,4 +130,41 @@ fn hour_offsets_are_exact_elapsed_time_across_daylight_saving() {
     // 3:30 AM EDT on Mar 8 2026 is 07:30 UTC; 2h earlier is 05:30 UTC
     // (12:30 AM EST), not 1:30 AM wall-clock.
     assert_eq!(fire("3/8/2026 @ 0330", "2h"), utc(2026, 3, 8, 5, 30));
+}
+
+#[test]
+fn an_alert_list_always_includes_the_day_of_alert() {
+    assert_eq!(
+        parse_alert_list("7d, 1d").unwrap(),
+        parse_offsets("7d,1d,0").unwrap()
+    );
+    assert_eq!(parse_alert_list("0d").unwrap(), vec![AlertOffset::ZERO]);
+    assert_eq!(parse_alert_list("").unwrap(), vec![AlertOffset::ZERO]);
+}
+
+#[test]
+fn bang_zero_skips_the_day_of_alert() {
+    assert_eq!(
+        parse_alert_list("7d,!0").unwrap(),
+        parse_offsets("7d").unwrap()
+    );
+    assert_eq!(parse_alert_list("!0").unwrap(), Vec::<AlertOffset>::new());
+    assert!(parse_alert_list("7d,!3d").is_err());
+}
+
+#[test]
+fn an_alert_list_formats_without_the_implied_day_of() {
+    for text in ["30d,7d", "30d,7d,!0", "!0", ""] {
+        let offsets = parse_alert_list(text).unwrap();
+        assert_eq!(
+            parse_alert_list(&format_alert_list(&offsets)).unwrap(),
+            offsets
+        );
+    }
+    assert_eq!(
+        format_alert_list(&parse_offsets("30d,7d,0").unwrap()),
+        "30d,7d"
+    );
+    assert_eq!(format_alert_list(&parse_offsets("30d").unwrap()), "30d,!0");
+    assert_eq!(format_alert_list(&[]), "!0");
 }

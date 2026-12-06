@@ -136,7 +136,10 @@ async fn editing_an_entry_through_the_form() {
         json!(["https://a.example", "https://b.example"])
     );
     assert_eq!(entry["color"], "#ff8800");
-    assert_eq!(alert_statuses(&entry), pairs(&[("2d", "pending")]));
+    assert_eq!(
+        alert_statuses(&entry),
+        pairs(&[("2d", "pending"), ("0", "pending")])
+    );
     assert_eq!(entry["overrides"]["channels"], false);
 }
 
@@ -234,5 +237,5 @@ async fn unknown_entries_are_a_404_page() {
 
 /// The title line of a countdown card.
 fn card(title: &str) -> String {
-    format!("<div class=\"title\">{title}</div>")
+    format!("<span class=\"title\">{title}</span>")
 }
