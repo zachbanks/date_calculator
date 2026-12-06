@@ -19,6 +19,9 @@
 //!   Pushover app token and user key. Both enable the `pushover`
 //!   channel.
 //! - `RUST_LOG`: log filter (default `info`).
+//!
+//! `countdown backup -` writes an online copy of `COUNTDOWN_DB` to
+//! stdout and exits; it needs no other settings.
 
 use countdown::app::{App, AppConfig};
 use countdown::clock::SystemClock;
@@ -131,6 +134,15 @@ async fn run() -> Result<(), String> {
         .map_err(|e| format!("server error: {e}"))
 }
 
+/// Writes an online copy of the database to stdout.
+fn backup() -> Result<(), String> {
+    let db_path = env("COUNTDOWN_DB").unwrap_or_else(|| "countdown.db".into());
+    countdown::backup::copy_to(
+        std::path::Path::new(&db_path),
+        &mut std::io::stdout().lock(),
+    )
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     tracing_subscriber::fmt()
@@ -138,7 +150,13 @@ async fn main() -> ExitCode {
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
-    match run().await {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.as_slice() {
+        [] => run().await,
+        [command, dest] if command == "backup" && dest == "-" => backup(),
+        _ => Err("usage: countdown [backup -]".into()),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("countdown: {e}");
