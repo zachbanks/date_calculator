@@ -1,5 +1,5 @@
 //! Appearance: the theme (System, Light, Dark, One Dark, Tokyo Night)
-//! and the bundled Inter font.
+//! and the bundled IBM Plex fonts.
 
 mod common;
 
@@ -51,16 +51,31 @@ async fn an_unknown_theme_is_rejected() {
 }
 
 #[tokio::test]
-async fn inter_is_served_from_the_app() {
+async fn ibm_plex_is_served_from_the_app() {
     let h = Harness::new();
-    let res = h.get_raw("/assets/InterVariable.woff2").await;
-    assert_eq!(res.status, StatusCode::OK);
-    assert_eq!(res.content_type.as_deref(), Some("font/woff2"));
+    for name in ["IBMPlexSans-Variable", "IBMPlexMono-400", "IBMPlexMono-700"] {
+        let res = h.get_raw(&format!("/assets/fonts/{name}.woff2")).await;
+        assert_eq!(res.status, StatusCode::OK, "{name}");
+        assert_eq!(res.content_type.as_deref(), Some("font/woff2"));
+    }
+    assert_eq!(
+        h.get_raw("/assets/fonts/Nope.woff2").await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        h.get_raw("/assets/InterVariable.woff2").await.status,
+        StatusCode::NOT_FOUND
+    );
     let css = h.get_raw("/assets/style.css").await;
     assert!(
-        css.body.contains("font-family: \"Inter\""),
-        "the font is declared"
+        css.body.contains("font-family: \"IBM Plex Sans\""),
+        "sans is declared"
     );
+    assert!(
+        css.body.contains("font-family: \"IBM Plex Mono\""),
+        "mono is declared"
+    );
+    assert!(!css.body.contains("Inter"), "Inter is gone");
 }
 
 #[tokio::test]

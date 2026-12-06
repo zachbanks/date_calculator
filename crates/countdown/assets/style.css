@@ -1,14 +1,22 @@
-/* countdown: a dense, keyboard-first board. Mono for numbers and chrome,
-   Inter for reading. Follows the system's light or dark setting; a
+/* countdown: a dense, keyboard-first board. IBM Plex Sans for the UI,
+   Plex Mono for numbers and the clock. Follows the system's light or dark setting; a
    chosen theme (/theme.css, loaded after this file) overrides the colours. */
-@font-face { font-family: "Inter"; src: url("/assets/InterVariable.woff2") format("woff2");
-             font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("/assets/fonts/IBMPlexSans-Variable.woff2") format("woff2");
+             font-weight: 100 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/assets/fonts/IBMPlexMono-400.woff2") format("woff2");
+             font-weight: 400; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/assets/fonts/IBMPlexMono-500.woff2") format("woff2");
+             font-weight: 500; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/assets/fonts/IBMPlexMono-600.woff2") format("woff2");
+             font-weight: 600; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/assets/fonts/IBMPlexMono-700.woff2") format("woff2");
+             font-weight: 700; font-display: swap; }
 :root {
   --bg: #0e1012; --panel: #15181b; --panel-2: #1b1f23; --fg: #e6e8ea;
   --muted: #8a9096; --line: #262b30; --accent: #e0a526; --accent-fg: #14110a;
   --ok: #6fbf73; --bad: #ef6b5b; --radius: 6px;
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -25,7 +33,8 @@ code { font-size: .9em; }
 kbd { font-size: .72rem; padding: .05rem .35rem; border: 1px solid var(--line);
       border-bottom-width: 2px; border-radius: 4px; color: var(--muted); background: var(--panel-2);
       margin-left: .4rem; white-space: nowrap; }
-h1, h2, .brand, .tabs, .num, .chip, .section-label, button, legend { font-family: var(--mono); }
+/* Monospace only for numbers and the clock; everything else is the UI font. */
+.num { font-family: var(--mono); }
 h1 { font-size: 1.15rem; margin: 0; letter-spacing: .02em; }
 h2 { font-size: .95rem; margin: 0 0 .75rem; }
 .section-label { font-size: .78rem; color: var(--muted); letter-spacing: .08em;
@@ -104,13 +113,13 @@ legend { font-size: .8rem; padding: 0 .35rem; }
 
 /* ----- quick add ----- */
 .quick { display: flex; gap: .4rem; }
-.quick input { font-family: var(--mono); font-size: .9rem; }
+.quick input { font-size: .9rem; }
 .preview { min-height: 2.6rem; margin: .45rem 0 .75rem; font-size: .84rem; }
 .preview .ok { color: var(--fg); }
 .preview .ok .sep { color: var(--muted); margin: 0 .35rem; }
 .preview .hint { color: var(--muted); }
 .guide { border-top: 1px solid var(--line); padding-top: .6rem; font-size: .8rem; }
-.guide summary { cursor: pointer; color: var(--muted); font-family: var(--mono);
+.guide summary { cursor: pointer; color: var(--muted);
                  letter-spacing: .06em; font-size: .75rem; }
 .guide dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem .75rem; margin: .6rem 0; }
 .guide dt { margin: 0; } .guide dd { margin: 0; color: var(--muted); }
@@ -149,7 +158,7 @@ legend { font-size: .8rem; padding: 0 .35rem; }
 .count { display: flex; align-items: baseline; gap: .45rem; margin-top: .25rem; }
 .card .num { font-size: 2.3rem; font-weight: 700; line-height: 1; letter-spacing: -.02em;
              font-variant-numeric: tabular-nums; }
-.card .unit { color: var(--muted); font-family: var(--mono); font-size: .8rem; }
+.card .unit { color: var(--muted); font-size: .8rem; }
 .card .breakdown { color: var(--muted); font-size: .78rem; }
 .card .when { color: var(--muted); font-size: .78rem; margin-top: .15rem; }
 .card .when .repeat { margin-left: .5rem; color: var(--accent); white-space: nowrap; }
@@ -175,7 +184,7 @@ legend { font-size: .8rem; padding: 0 .35rem; }
 .entry-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1rem;
               align-items: start; }
 .back { display: inline-block; color: var(--muted); text-decoration: none; font-size: .8rem;
-        font-family: var(--mono); margin-bottom: .75rem; }
+        margin-bottom: .75rem; }
 .entry-title { font-size: 1.5rem; font-family: var(--sans); font-weight: 700; }
 .hero .when { color: var(--muted); margin: .2rem 0 1rem; }
 .timer { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
@@ -183,10 +192,10 @@ legend { font-size: .8rem; padding: 0 .35rem; }
                 padding: .9rem .5rem .6rem; text-align: center; }
 .timer .num { display: block; font-size: clamp(2rem, 5vw, 3.6rem); font-weight: 700; line-height: 1;
               font-variant-numeric: tabular-nums; }
-.timer .unit { display: block; margin-top: .4rem; color: var(--muted); font-family: var(--mono);
+.timer .unit { display: block; margin-top: .4rem; color: var(--muted);
                font-size: .72rem; letter-spacing: .08em; }
 .timer.past .num { color: var(--muted); }
-.timer-caption { font-family: var(--mono); color: var(--accent); margin: .6rem 0 .1rem; font-size: .9rem; }
+.timer-caption { color: var(--accent); margin: .6rem 0 .1rem; font-size: .9rem; }
 .hero .breakdown { color: var(--muted); font-size: .85rem; }
 table { border-collapse: collapse; width: 100%; font-size: .84rem; }
 td, th { text-align: left; padding: .4rem .3rem; border-bottom: 1px solid var(--line); }
@@ -212,7 +221,7 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
 #palette-list li { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: .6rem; align-items: center;
                    padding: .45rem .6rem; border-radius: var(--radius); cursor: pointer; }
 #palette-list li.on { background: var(--panel-2); box-shadow: inset 2px 0 var(--accent); }
-#palette-list .kind { font-family: var(--mono); font-size: .7rem; color: var(--muted); }
+#palette-list .kind { font-size: .7rem; color: var(--muted); }
 #palette-list .h { color: var(--muted); font-size: .78rem; white-space: nowrap; overflow: hidden;
                    text-overflow: ellipsis; max-width: 18rem; }
 .palette-foot { border-top: 1px solid var(--line); padding: .5rem .9rem; font-size: .75rem;
@@ -299,10 +308,17 @@ form.stack > button { justify-self: start; }
 [data-copy-live] { cursor: pointer; position: relative; }
 [data-copy-live]:hover { color: var(--accent); }
 [data-copy-live].copied::after { content: "Copied"; position: absolute; left: 0; top: 100%; margin-top: .2rem;
-  font: 600 .68rem/1 var(--mono); letter-spacing: .08em; color: var(--accent-fg); background: var(--accent);
+  font: 600 .68rem/1 var(--sans); letter-spacing: .08em; color: var(--accent-fg); background: var(--accent);
   padding: .2rem .4rem; border-radius: 4px; white-space: nowrap; z-index: 2; }
 .clock-date.copied::after { left: 100%; top: .15rem; margin: 0 0 0 .5rem; }
 .clock-date { width: fit-content; }
+/* Desktop: time left, date and zone centered, next entry right. */
+@media (min-width: 761px) {
+  .clock { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .clock-face { justify-self: start; }
+  .clock-info { justify-self: center; justify-items: center; text-align: center; }
+  .clock-next { grid-column: 3; justify-self: end; margin-left: 0; }
+}
 .themes { display: flex; flex-wrap: wrap; gap: .4rem; }
 .themes button { display: inline-flex; align-items: center; gap: .45rem; background: var(--panel-2);
                  color: var(--fg); border: 1px solid var(--line); }
@@ -327,7 +343,7 @@ form.stack > button { justify-self: start; }
               color: var(--accent); padding-right: 4.5rem; }
 .calc-sub { font-family: var(--mono); font-size: .85rem; color: var(--muted); margin-top: .2rem; }
 .calc-rows { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .9rem; margin: .9rem 0 0; }
-.calc-rows dt { font-family: var(--mono); font-size: .72rem; letter-spacing: .08em;
+.calc-rows dt { font-size: .72rem; letter-spacing: .08em;
                 text-transform: uppercase; color: var(--muted); align-self: center; }
 .calc-rows dd { margin: 0; }
 .calc-total + .calc-rows, .calc-sub + .calc-rows { border-top: 1px solid var(--line); padding-top: .8rem; }
@@ -349,7 +365,7 @@ button[aria-expanded="true"] { border-color: var(--accent); color: var(--accent)
 .clock-next { margin-left: auto; display: grid; justify-items: end; gap: .1rem; text-decoration: none;
               color: var(--fg); padding: .5rem .9rem; border-left: 1px solid var(--line); z-index: 1; }
 .clock-next:hover .clock-next-title { color: var(--accent); }
-.clock-next-label { font-family: var(--mono); font-size: .68rem; letter-spacing: .12em; color: var(--accent); }
+.clock-next-label { font-size: .68rem; letter-spacing: .12em; color: var(--accent); }
 .clock-next-title { font-weight: 600; max-width: 22rem; overflow: hidden; text-overflow: ellipsis;
                     white-space: nowrap; }
 .clock-next-left { font-family: var(--mono); font-size: 1.35rem; font-weight: 700;
