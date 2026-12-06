@@ -528,7 +528,9 @@ All endpoints need `Authorization: Bearer <token>`. Errors are
 Alerts sent more than 5 minutes late are tagged "(late)". Alerts more
 than 24 hours old (for example, after downtime) are marked missed and
 not sent. Failed sends retry with backoff for an hour, even after the
-entry is done. Trash is purged after 30 days.
+entry is done. Trash is purged after 30 days. On the Trash page, each
+entry has Restore and Delete, and Empty Trash deletes them all; both ask
+first and can't be undone. A trashed entry's page has Delete Forever.
 
 An entry without a template follows the current default template, so
 changing the default changes its alerts. Deleting a template moves its

@@ -121,6 +121,8 @@ pub enum EntryAction {
     Trash,
     Archive,
     Restore,
+    /// Delete for good; only from Trash.
+    Delete,
 }
 
 /// Trash, archive or restore. Trash and archive go back to the list
@@ -136,6 +138,7 @@ pub async fn set_state(
         EntryAction::Restore => app
             .restore_entry(id)
             .map(|_| Redirect::to(&format!("/entries/{id}"))),
+        EntryAction::Delete => app.delete_trashed(id).map(|_| Redirect::to("/trash")),
     }
     .map_err(Into::into)
 }
@@ -300,6 +303,11 @@ fn actions(entry: &EntryView) -> Markup {
             @if entry.state != EntryState::Trashed {
                 form method="post" action={ (base) "/trash" } {
                     button.danger type="submit" { "Delete" kbd { "#" } }
+                }
+            } @else {
+                form method="post" action={ (base) "/delete" }
+                    data-confirm="Delete this entry for good? This can't be undone." {
+                    button.danger type="submit" { "Delete Forever" }
                 }
             }
         }

@@ -382,6 +382,20 @@ impl Store {
         )?)
     }
 
+    /// Deletes one trashed entry and its alerts; false if it isn't in
+    /// the trash.
+    pub fn delete_trashed(&self, id: i64) -> StoreResult<bool> {
+        let sql = "DELETE FROM entries WHERE id = ?1 AND state = 'trashed'";
+        Ok(self.conn.execute(sql, [id])? == 1)
+    }
+
+    /// Deletes every trashed entry and its alerts; returns how many.
+    pub fn empty_trash(&self) -> StoreResult<usize> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM entries WHERE state = 'trashed'", [])?)
+    }
+
     /// The earliest time a trashed entry becomes purgeable, given the
     /// retention period.
     pub fn oldest_trashed_at(&self) -> StoreResult<Option<DateTime<Utc>>> {

@@ -39,6 +39,7 @@ pub fn routes(app: AppState) -> Router {
         .route("/entries/{id}/{action}", post(entry::set_state))
         .route("/preview", get(lists::preview))
         .route("/trash", get(lists::trash))
+        .route("/trash/empty", post(lists::empty_trash))
         .route("/templates", get(manage::list).post(manage::create))
         .route("/templates/{id}", post(manage::update))
         .route("/templates/{id}/{action}", post(manage::template_action))
