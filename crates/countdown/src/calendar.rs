@@ -1,20 +1,30 @@
 //! The calendar feed: countdowns as iCalendar (RFC 5545) events, for
 //! calendar apps that subscribe to a URL.
 
-use crate::model::{Effective, Entry};
-use chrono::{DateTime, Duration, Utc};
+use crate::model::{Effective, Entry, Settings};
+use chrono::{DateTime, Duration, TimeZone, Utc};
 use chrono_tz::Tz;
+use datekit_core::alert::fire_time;
 use datekit_core::date_expr::ParsedExpr;
 use std::fmt::Write;
 
 /// How long a timed event lasts in the calendar.
 const TIMED_LENGTH: Duration = Duration::minutes(30);
 
+/// What every event in one feed shares.
+struct Feed<'a> {
+    settings: &'a Settings,
+    public_url: &'a str,
+    /// Names the event UIDs.
+    host: &'a str,
+    now: DateTime<Utc>,
+}
+
 /// Renders the feed. `public_url` is the web app's base URL; its host
-/// names the event UIDs.
+/// names the event UIDs. Each alert becomes an alarm on its event.
 pub fn render(
     entries: &[(Entry, Effective)],
-    home: Tz,
+    settings: &Settings,
     public_url: &str,
     now: DateTime<Utc>,
 ) -> String {
@@ -38,28 +48,26 @@ pub fn render(
     ] {
         push(&mut out, line);
     }
+    let feed = Feed {
+        settings,
+        public_url,
+        host,
+        now,
+    };
     for (entry, eff) in entries {
-        event(&mut out, entry, eff, home, public_url, host, now);
+        event(&mut out, &feed, entry, eff);
     }
     push(&mut out, "END:VCALENDAR");
     out
 }
 
-fn event(
-    out: &mut String,
-    entry: &Entry,
-    eff: &Effective,
-    home: Tz,
-    public_url: &str,
-    host: &str,
-    now: DateTime<Utc>,
-) {
+fn event(out: &mut String, feed: &Feed, entry: &Entry, eff: &Effective) {
     push(out, "BEGIN:VEVENT");
-    push(out, &format!("UID:countdown-{}@{host}", entry.id));
-    push(out, &format!("DTSTAMP:{}", stamp(now)));
+    push(out, &format!("UID:countdown-{}@{}", entry.id, feed.host));
+    push(out, &format!("DTSTAMP:{}", stamp(feed.now)));
     push(out, &format!("LAST-MODIFIED:{}", stamp(entry.updated_at)));
     push(out, &format!("SUMMARY:{}", escape(&entry.title)));
-    for line in when(&entry.target(), home) {
+    for line in when(&entry.target(), feed.settings.home_zone) {
         push(out, &line);
     }
     if eff.repeats_yearly {
@@ -72,9 +80,31 @@ fn event(
     if !notes.is_empty() {
         push(out, &format!("DESCRIPTION:{}", escape(&notes)));
     }
-    push(out, &format!("URL:{public_url}/entries/{}", entry.id));
+    push(
+        out,
+        &format!("URL:{}/entries/{}", feed.public_url, entry.id),
+    );
     push(out, "TRANSP:TRANSPARENT");
+    alarms(out, feed.settings, entry, eff);
     push(out, "END:VEVENT");
+}
+
+/// One VALARM per alert offset, triggered relative to the event start,
+/// so the calendar app reminds at the same moments the alerts fire.
+fn alarms(out: &mut String, settings: &Settings, entry: &Entry, eff: &Effective) {
+    let target = entry.target();
+    let start = start_instant(&target, settings.home_zone);
+    for &offset in &eff.offsets {
+        let fire = fire_time(&target, offset, settings.home_zone, settings.alert_time);
+        push(out, "BEGIN:VALARM");
+        push(out, "ACTION:DISPLAY");
+        push(
+            out,
+            &format!("TRIGGER:{}", duration((fire - start).num_seconds())),
+        );
+        push(out, &format!("DESCRIPTION:{}", escape(&entry.title)));
+        push(out, "END:VALARM");
+    }
 }
 
 /// DTSTART and DTEND: whole days for date-only entries, a UTC instant
@@ -88,13 +118,50 @@ fn when(target: &ParsedExpr, home: Tz) -> Vec<String> {
             format!("DTEND;VALUE=DATE:{}", next.format("%Y%m%d")),
         ];
     }
-    let start = target
-        .instant(home)
-        .unwrap_or_else(|_| target.local.and_utc());
+    let start = start_instant(target, home);
     vec![
         format!("DTSTART:{}", stamp(start)),
         format!("DTEND:{}", stamp(start + TIMED_LENGTH)),
     ]
+}
+
+/// When the event starts. An all-day event starts at local midnight
+/// (calendar apps place floating dates in the device's zone, normally
+/// the home zone).
+fn start_instant(target: &ParsedExpr, home: Tz) -> DateTime<Utc> {
+    if target.has_time {
+        return target
+            .instant(home)
+            .unwrap_or_else(|_| target.local.and_utc());
+    }
+    let midnight = target
+        .local
+        .date()
+        .and_hms_opt(0, 0, 0)
+        .unwrap_or(target.local);
+    home.from_local_datetime(&midnight)
+        .earliest()
+        .map_or_else(|| midnight.and_utc(), |t| t.with_timezone(&Utc))
+}
+
+/// An RFC 5545 duration (3.3.6) for a signed number of seconds: whole
+/// days as `P2D`, anything else as `PT15H30M`.
+fn duration(seconds: i64) -> String {
+    let sign = if seconds < 0 { "-" } else { "" };
+    let s = seconds.unsigned_abs();
+    if s == 0 {
+        return "PT0S".to_string();
+    }
+    if s.is_multiple_of(86_400) {
+        return format!("{sign}P{}D", s / 86_400);
+    }
+    let mut out = format!("{sign}PT");
+    for (n, unit) in [(s / 3600, 'H'), (s / 60 % 60, 'M'), (s % 60, 'S')] {
+        if n > 0 {
+            let _ = write!(out, "{n}{unit}");
+        }
+    }
+    out
 }
 
 fn stamp(t: DateTime<Utc>) -> String {

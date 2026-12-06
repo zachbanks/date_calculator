@@ -42,7 +42,7 @@ impl App {
         }
         Ok(crate::calendar::render(
             &entries,
-            settings.home_zone,
+            &settings,
             &self.config.public_url,
             self.now(),
         ))

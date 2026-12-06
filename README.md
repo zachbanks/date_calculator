@@ -383,7 +383,9 @@ Settings → Calendar has a private iCalendar link. Subscribe to it in
 Apple Calendar, Google Calendar, Fantastical or any app that takes a
 calendar URL. Active and done countdowns show as events: all-day for
 date-only entries, a 30-minute event for timed ones, and a yearly
-repeat when the entry repeats. Apps refresh it about hourly. The link
+repeat when the entry repeats. Each alert also becomes an alarm on its
+event, so the calendar app reminds you at the same times. Apps refresh
+it about hourly. The link
 is a secret: anyone with it can read your countdowns. Reset Link
 replaces it, and the old one stops working.
 

@@ -75,6 +75,38 @@ async fn the_feed_lists_countdowns_as_events() {
 }
 
 #[tokio::test]
+async fn alerts_become_calendar_alarms() {
+    let h = Harness::new();
+    // Date-only: alerts fire at the 9:00 AM alert time, so a day-of
+    // alert is 9 hours after the all-day event starts, and 1d is 15
+    // hours before it.
+    h.add("Lease end 12/1/2026 @1d").await;
+    // Timed: 2h before 9 PM, and at the time itself.
+    h.add("Launch 7/20/2026 9pm PST @2h").await;
+    h.add("Quiet 12/2/2026 @!0").await;
+    let body = feed(&h).await;
+
+    let events: Vec<&str> = body.split("BEGIN:VEVENT").skip(1).collect();
+    let alarms = |summary: &str| -> Vec<String> {
+        let event = events.iter().find(|e| e.contains(summary)).unwrap();
+        event
+            .lines()
+            .filter_map(|l| l.strip_prefix("TRIGGER:"))
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(alarms("SUMMARY:Lease end"), ["-PT15H", "PT9H"], "{body}");
+    assert_eq!(alarms("SUMMARY:Launch"), ["-PT2H", "PT0S"], "{body}");
+    assert!(alarms("SUMMARY:Quiet").is_empty(), "{body}");
+    assert_eq!(body.matches("BEGIN:VALARM").count(), 4, "{body}");
+    assert_eq!(body.matches("ACTION:DISPLAY").count(), 4, "{body}");
+    assert!(
+        body.contains("DESCRIPTION:Lease end\r\nEND:VALARM"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
 async fn text_is_escaped_and_long_lines_are_folded() {
     let h = Harness::new();
     let title = "Trip; Paris, Lyon and a very long name that runs past seventy-five octets";
