@@ -1,5 +1,6 @@
 //! The entry page: details, alerts, the edit form and state actions.
 
+use super::color::color_field;
 use super::layout::{
     alert_list_text, blank_none, breakdown, channel_list, channels_field, choice, error_line,
     offsets_help, page, repeat_field, status_chip, text_field, title_case, when,
@@ -81,9 +82,14 @@ impl EntryForm {
 
 /// The entry page.
 pub async fn show(State(app): State<AppState>, Path(id): Path<i64>) -> WebResult {
+    Ok(entry_page(&app.entry(id)?))
+}
+
+/// The edit page: the entry's form, filled from it.
+pub async fn edit(State(app): State<AppState>, Path(id): Path<i64>) -> WebResult {
     let entry = app.entry(id)?;
     let choices = Choices::load(&app)?;
-    Ok(entry_page(
+    Ok(edit_page(
         &entry,
         &EntryForm::from_view(&entry),
         &choices,
@@ -104,7 +110,7 @@ pub async fn update(
         Ok(_) => Redirect::to(&format!("/entries/{id}")).into_response(),
         Err(err) => rerender(err, |message| {
             let entry = app.entry(id)?;
-            Ok(entry_page(
+            Ok(edit_page(
                 &entry,
                 &form,
                 &Choices::load(&app)?,
@@ -158,12 +164,7 @@ impl Choices {
     }
 }
 
-fn entry_page(
-    entry: &EntryView,
-    form: &EntryForm,
-    choices: &Choices,
-    error: Option<&str>,
-) -> Markup {
+fn entry_page(entry: &EntryView) -> Markup {
     page(
         &entry.title,
         "/",
@@ -171,14 +172,30 @@ fn entry_page(
             div.entry-grid {
                 section.panel.hero {
                     (summary(entry))
-                    (alerts(entry))
                     (actions(entry))
                 }
-                section.panel #edit {
-                    h2 { "Edit" }
-                    (error_line(error))
-                    (edit_form(entry, form, choices))
-                }
+                section.panel { (alerts(entry)) }
+            }
+        },
+    )
+}
+
+fn edit_page(
+    entry: &EntryView,
+    form: &EntryForm,
+    choices: &Choices,
+    error: Option<&str>,
+) -> Markup {
+    let back = format!("/entries/{}", entry.id);
+    page(
+        &format!("Edit {}", entry.title),
+        "/",
+        html! {
+            section.panel.edit-page #edit {
+                a.back href=(back) { "← " (entry.title) kbd { "Esc" } }
+                h1.entry-title { "Edit" }
+                (error_line(error))
+                (edit_form(entry, form, choices))
             }
         },
     )
@@ -233,26 +250,31 @@ fn edit_form(entry: &EntryView, form: &EntryForm, choices: &Choices) -> Markup {
     let inherited_offsets = format!("From Template: {}", alert_list_text(&entry.offsets));
     let inherited_channels = format!("From Template: {}", channel_list(&entry.channels));
     html! {
-        form.stack method="post" action={ "/entries/" (entry.id) } {
+        form.stack.edit-form method="post" action={ "/entries/" (entry.id) } {
+            div.stack {
             (text_field("Title", "title", &value(&form.title), ""))
             (text_field("Date", "date", &value(&form.date), "12/25, next fri 9am, +30d"))
             (group_field(&value(&form.group), &choices.groups))
             label { "Note" textarea name="note" rows="3" { (value(&form.note)) } }
             label { "Links (One per Line)" textarea name="urls" rows="2" { (value(&form.urls)) } }
+            }
+            div.stack {
             div.two {
                 (template_choice(form.template.as_deref(), &choices.templates))
-                (text_field("Color", "color", &value(&form.color), "#e0a526"))
+                (choice("priority", "Priority", &value(&form.priority),
+                    &[("", "From Template"), ("normal", "Normal"), ("high", "High")]))
             }
+            (color_field(&value(&form.color), "From Template"))
             (text_field("Alerts", "offsets", &value(&form.offsets), &inherited_offsets))
             (offsets_help())
             (text_field("Channels", "channels", &value(&form.channels), &inherited_channels))
             span.help { "ha, pushover, both (ha,pushover) or none. Blank follows the template." }
-            div.two {
-                (choice("priority", "Priority", &value(&form.priority),
-                    &[("", "From Template"), ("normal", "Normal"), ("high", "High")]))
-            }
             (repeat_field(&value(&form.repeat), "Blank Follows the Template"))
-            button type="submit" { "Save" kbd { "⌘↵" } }
+            }
+            div.row.form-buttons {
+                button type="submit" { "Save" kbd { "⌘↵" } }
+                a.button.plain href={ "/entries/" (entry.id) } { "Cancel" }
+            }
         }
     }
 }
@@ -291,6 +313,7 @@ fn actions(entry: &EntryView) -> Markup {
     let restorable = matches!(entry.state, EntryState::Trashed | EntryState::Archived);
     html! {
         div.row.actions {
+            a.button href={ (base) "/edit" } { "Edit" kbd { "E" } }
             @if restorable {
                 form method="post" action={ (base) "/restore" } {
                     button type="submit" { "Restore" }

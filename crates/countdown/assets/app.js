@@ -273,6 +273,16 @@
       const toggle = closest(e.target, "[data-toggle]")?.dataset["toggle"];
       if (toggle) toggleSheet(toggle);
     });
+    document.addEventListener("input", (e) => {
+      const picker = e.target;
+      if (!(picker instanceof HTMLInputElement) || !picker.matches(".color-picker input[type=color]")) return;
+      const radio = picker.parentElement?.querySelector("input[data-custom-color]");
+      if (!radio) return;
+      radio.value = picker.value;
+      radio.checked = true;
+      picker.parentElement?.style.setProperty("--swatch", picker.value);
+      picker.parentElement?.classList.add("is-set");
+    });
     document.addEventListener("change", (e) => {
       if (e.target instanceof HTMLInputElement && e.target.matches("input[type=date][data-picker-for]")) {
         picked(e.target);
@@ -398,6 +408,15 @@
     });
   }
 
+  // src/paths.ts
+  var EDIT = /^(\/entries\/\d+)\/edit\/?$/;
+  function editPath(entryPath) {
+    return `${entryPath.replace(/\/+$/, "")}/edit`;
+  }
+  function entryOfEdit(path) {
+    return EDIT.exec(path)?.[1] ?? null;
+  }
+
   // src/keys.ts
   var TABS = { c: "/", k: "/calculator", t: "/templates", r: "/trash", s: "/settings" };
   var G_WINDOW_MS = 1200;
@@ -410,9 +429,15 @@
     go(res.url || "/");
   }
   function editKey() {
-    const card = selected();
-    if (card) return go(`${card.getAttribute("href") ?? ""}#edit`);
-    $("#edit input[name=title]")?.focus();
+    const href = selected()?.getAttribute("href");
+    if (href) return go(editPath(href));
+    if ($(".timer")) return go(editPath(location.pathname));
+    return false;
+  }
+  function escapeKey() {
+    const entry = entryOfEdit(location.pathname);
+    if (entry) return go(entry);
+    select(null);
   }
   function openSelected() {
     const href = selected()?.getAttribute("href");
@@ -446,7 +471,7 @@
     b: () => location.pathname !== "/" ? go("/") : false,
     r: toggleFirstSheet,
     "?": openShortcuts,
-    Escape: () => select(null)
+    Escape: escapeKey
   };
   function fieldKey(e, field) {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
@@ -589,7 +614,7 @@
     startClock();
     restoreSheets();
     restoreGuide();
-    if (location.hash === "#edit") $("#edit input[name=title]")?.focus();
+    if (entryOfEdit(location.pathname)) $("#edit input[name=title]")?.focus();
   }
   installCards();
   installPalette();
