@@ -15,7 +15,8 @@ mod rows;
 use std::path::Path;
 
 /// Each step moves the schema up one version (`PRAGMA user_version`).
-const MIGRATIONS: &[&str] = &[r#"
+const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -71,7 +72,17 @@ INSERT INTO templates (name, offsets, color, priority, is_default) VALUES
     ('Default', '30d,7d,1d,0', NULL, 'normal', 1),
     ('Renewal', '90d,60d,30d,7d,0', '#d97706', 'normal', 0),
     ('Event', '7d,1d,2h,0', '#2563eb', 'high-day-of', 0);
-"#];
+"#,
+    // The day-of alert ("0") became implied. Lists saved before then gain
+    // it; an empty list still means no alerts. The app re-plans every
+    // entry's alerts on its first tick.
+    r#"
+UPDATE entries SET offsets = offsets || ',0'
+    WHERE offsets <> '' AND ',' || offsets || ',' NOT LIKE '%,0,%';
+UPDATE templates SET offsets = offsets || ',0'
+    WHERE offsets <> '' AND ',' || offsets || ',' NOT LIKE '%,0,%';
+"#,
+];
 
 /// A store error, already worded for the user where it matters.
 #[derive(Debug)]
@@ -103,6 +114,8 @@ pub type StoreResult<T> = Result<T, StoreError>;
 /// The database connection.
 pub struct Store {
     conn: Connection,
+    /// Whether opening it migrated an existing database to a newer schema.
+    upgraded: bool,
 }
 
 impl Store {
@@ -128,7 +141,13 @@ impl Store {
             tx.pragma_update(None, "user_version", i + 1)?;
             tx.commit()?;
         }
-        Ok(Store { conn })
+        let upgraded = version > 0 && version < MIGRATIONS.len();
+        Ok(Store { conn, upgraded })
+    }
+
+    /// Whether opening it migrated an existing database (not a new one).
+    pub fn upgraded(&self) -> bool {
+        self.upgraded
     }
 
     // ----- settings -----

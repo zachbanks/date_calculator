@@ -53,11 +53,14 @@ pub struct App {
     env_notify: Option<NotifyConfig>,
     pub config: AppConfig,
     wake: Notify,
-    tick_lock: tokio::sync::Mutex<()>,
+    /// One tick at a time; false until the first tick after an upgrade
+    /// has re-planned every entry's alerts.
+    tick_lock: tokio::sync::Mutex<bool>,
 }
 
 impl App {
     pub fn new(store: Store, clock: Arc<dyn Clock>, senders: Senders, config: AppConfig) -> App {
+        let planned = !store.upgraded();
         App {
             store: Mutex::new(store),
             clock,
@@ -65,7 +68,7 @@ impl App {
             env_notify: None,
             config,
             wake: Notify::new(),
-            tick_lock: tokio::sync::Mutex::new(()),
+            tick_lock: tokio::sync::Mutex::new(planned),
         }
     }
 
@@ -415,7 +418,7 @@ impl App {
     /// old trash, send (or mark missed) due alerts, and roll finished
     /// occurrences. Returns when there is next work to do.
     pub async fn tick(&self) -> AppResult<Option<DateTime<Utc>>> {
-        let _one_at_a_time = self.tick_lock.lock().await;
+        let mut planned = self.tick_lock.lock().await;
         let now = self.now();
         let due = {
             let db = self.db();
@@ -426,6 +429,13 @@ impl App {
             self.deliver(alert, now).await?;
         }
         let db = self.db();
+        if !*planned {
+            // After an upgrade, re-plan every entry's alerts so migrated
+            // alert lists apply. Done after delivery, so nothing already
+            // due is dropped by an entry moving to Done first.
+            refresh_all(&db, now)?;
+            *planned = true;
+        }
         let settings = db.settings()?;
         schedule::roll_finished(&db, &settings, now)?;
         Ok(schedule::next_wake(&db, &settings)?)
