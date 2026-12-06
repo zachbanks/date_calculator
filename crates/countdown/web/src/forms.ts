@@ -82,6 +82,20 @@ export function installForms(): void {
     const toggle = closest(e.target, "[data-toggle]")?.dataset["toggle"];
     if (toggle) toggleSheet(toggle);
   });
+  // A typed new group replaces the picked one; picking one clears it.
+  document.addEventListener("input", (e) => {
+    const field = e.target;
+    if (!(field instanceof HTMLInputElement) || !field.matches(".group-picker input[name=new_group]")) return;
+    const picker = field.closest("fieldset");
+    if (!picker || !field.value.trim()) return;
+    $$<HTMLInputElement>("input[type=radio]", picker).forEach((r) => (r.checked = false));
+  });
+  document.addEventListener("change", (e) => {
+    const radio = e.target;
+    if (!(radio instanceof HTMLInputElement) || !radio.matches(".group-picker input[type=radio]")) return;
+    const field = radio.closest("fieldset")?.querySelector<HTMLInputElement>("input[name=new_group]");
+    if (field) field.value = "";
+  });
   // The custom color picker carries its color into its radio and picks it.
   document.addEventListener("input", (e) => {
     const picker = e.target;

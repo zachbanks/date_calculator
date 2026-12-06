@@ -1,6 +1,7 @@
 //! The entry page: details, alerts, the edit form and state actions.
 
 use super::color::color_field;
+use super::groups::group_picker;
 use super::layout::{
     alert_list_text, blank_none, breakdown, channel_list, channels_field, choice, error_line,
     offsets_help, page, repeat_field, status_chip, text_field, title_case, when,
@@ -34,6 +35,8 @@ pub struct EntryForm {
     repeat: Option<String>,
     /// Blank is ungrouped.
     group: Option<String>,
+    /// A new group name typed in the picker; wins over `group`.
+    new_group: Option<String>,
 }
 
 impl EntryForm {
@@ -55,6 +58,7 @@ impl EntryForm {
                 .repeat
                 .then(|| entry.repeat.clone().unwrap_or_else(|| "never".into())),
             group: Some(entry.group.clone().unwrap_or_default()),
+            new_group: None,
         }
     }
 
@@ -75,7 +79,11 @@ impl EntryForm {
             priority: inherit(self.priority),
             repeat: self.repeat.map(|text| blank_none(&text)),
             repeats_yearly: None,
-            group: self.group.map(Some),
+            group: self
+                .new_group
+                .filter(|g| !g.trim().is_empty())
+                .or(self.group)
+                .map(Some),
         }
     }
 }
@@ -254,7 +262,7 @@ fn edit_form(entry: &EntryView, form: &EntryForm, choices: &Choices) -> Markup {
             div.stack {
             (text_field("Title", "title", &value(&form.title), ""))
             (text_field("Date", "date", &value(&form.date), "12/25, next fri 9am, +30d"))
-            (group_field(&value(&form.group), &choices.groups))
+            (group_picker(&value(&form.group), &value(&form.new_group), &choices.groups))
             label { "Note" textarea name="note" rows="3" { (value(&form.note)) } }
             label { "Links (One per Line)" textarea name="urls" rows="2" { (value(&form.urls)) } }
             }
@@ -276,18 +284,6 @@ fn edit_form(entry: &EntryView, form: &EntryForm, choices: &Choices) -> Markup {
                 a.button.plain href={ "/entries/" (entry.id) } { "Cancel" }
             }
         }
-    }
-}
-
-/// The group name, with the names in use as suggestions.
-fn group_field(value: &str, names: &[String]) -> Markup {
-    html! {
-        label {
-            "Group"
-            input type="text" name="group" value=(value) placeholder="None"
-                list="group-names" autocomplete="off" maxlength="40";
-        }
-        datalist #group-names { @for name in names { option value=(name) {} } }
     }
 }
 

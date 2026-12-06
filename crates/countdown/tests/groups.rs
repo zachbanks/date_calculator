@@ -50,18 +50,15 @@ async fn the_board_shows_each_group_as_one_bordered_section() {
 }
 
 #[tokio::test]
-async fn the_entry_form_sets_the_group_and_suggests_names() {
+async fn the_entry_form_sets_the_group_and_offers_the_names() {
     let h = Harness::new();
     h.add("Oil change 8/1/2026 /Car").await;
     let e = h.add("Tires 10/1/2026").await;
     let path = format!("/entries/{}", e["id"]);
 
     let page = h.html(&format!("{path}/edit")).await;
-    assert!(page.contains("name=\"group\" value=\"\""), "{page}");
-    assert!(
-        page.contains("<datalist id=\"group-names\"><option value=\"Car\">"),
-        "{page}"
-    );
+    assert!(page.contains("name=\"group\" value=\"\" checked"), "{page}");
+    assert!(page.contains("name=\"group\" value=\"Car\""), "{page}");
 
     let res = h
         .form(

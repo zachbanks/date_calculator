@@ -10,6 +10,7 @@ mod cards;
 mod clock;
 mod color;
 mod entry;
+mod groups;
 mod layout;
 mod lists;
 mod manage;
@@ -41,6 +42,8 @@ pub fn routes(app: AppState) -> Router {
         .route("/entries/{id}/{action}", post(entry::set_state))
         .route("/preview", get(lists::preview))
         .route("/trash", get(lists::trash))
+        .route("/groups/rename", post(groups::rename))
+        .route("/groups/delete", post(groups::delete))
         .route("/trash/empty", post(lists::empty_trash))
         .route("/templates", get(manage::list).post(manage::create))
         .route("/templates/{id}", post(manage::update))

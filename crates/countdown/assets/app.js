@@ -274,6 +274,19 @@
       if (toggle) toggleSheet(toggle);
     });
     document.addEventListener("input", (e) => {
+      const field = e.target;
+      if (!(field instanceof HTMLInputElement) || !field.matches(".group-picker input[name=new_group]")) return;
+      const picker = field.closest("fieldset");
+      if (!picker || !field.value.trim()) return;
+      $$("input[type=radio]", picker).forEach((r) => r.checked = false);
+    });
+    document.addEventListener("change", (e) => {
+      const radio = e.target;
+      if (!(radio instanceof HTMLInputElement) || !radio.matches(".group-picker input[type=radio]")) return;
+      const field = radio.closest("fieldset")?.querySelector("input[name=new_group]");
+      if (field) field.value = "";
+    });
+    document.addEventListener("input", (e) => {
       const picker = e.target;
       if (!(picker instanceof HTMLInputElement) || !picker.matches(".color-picker input[type=color]")) return;
       const radio = picker.parentElement?.querySelector("input[data-custom-color]");
