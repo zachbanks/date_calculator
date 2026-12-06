@@ -35,7 +35,7 @@ fn repeat(text: &str) -> AppResult<Option<Repeat>> {
 const GROUP_MAX: usize = 40;
 
 /// A group name as typed: trimmed; blank is ungrouped.
-fn group(text: Option<String>) -> AppResult<Option<String>> {
+pub(super) fn group(text: Option<String>) -> AppResult<Option<String>> {
     let name = text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     if name.as_ref().is_some_and(|n| n.chars().count() > GROUP_MAX) {
         let message = format!("a group name can be at most {GROUP_MAX} characters");

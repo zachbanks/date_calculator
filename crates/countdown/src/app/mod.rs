@@ -5,6 +5,7 @@ mod appearance;
 mod calendar;
 mod channel_status;
 mod error;
+mod groups;
 mod input;
 mod notify;
 mod order;
