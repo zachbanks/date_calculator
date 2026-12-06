@@ -549,9 +549,11 @@
       if (closest(e.target, "[data-palette-open]")) togglePalette();
       const copy = closest(e.target, "[data-copy]");
       if (copy) {
+        const label = copy.dataset["label"] ?? copy.textContent ?? "";
+        copy.dataset["label"] = label;
         void navigator.clipboard?.writeText(copy.dataset["copy"] ?? "");
         copy.textContent = "Copied";
-        setTimeout(() => copy.textContent = "Copy Link", COPIED_MS);
+        setTimeout(() => copy.textContent = label, COPIED_MS);
       }
       const face = closest(e.target, ".clock-face");
       const clock = face?.closest(".clock");

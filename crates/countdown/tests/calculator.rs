@@ -35,6 +35,32 @@ async fn labels_are_plain_and_the_syntax_lives_in_a_reference() {
 }
 
 #[tokio::test]
+async fn the_result_is_laid_out_and_copies_as_plain_text() {
+    let h = Harness::new();
+    let html = h
+        .html("/calculator/result?start=7%2F1%2F2026&end=7%2F11%2F2026&in=")
+        .await;
+    assert!(
+        html.contains("<dt>Start</dt><dd>Wednesday, July 01, 2026</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>End</dt><dd>Saturday, July 11, 2026</dd>"),
+        "{html}"
+    );
+    assert!(html.contains("class=\"calc-total\">10 Days<"), "{html}");
+    assert!(html.contains("class=\"calc-sub\">10 Total Days<"), "{html}");
+    let plain =
+        "Start: Wednesday, July 01, 2026\nEnd:   Saturday, July 11, 2026\n10 days (10 total days)";
+    assert!(html.contains(&format!("data-copy=\"{plain}\"")), "{html}");
+    assert!(!html.contains("<pre"), "{html}");
+
+    let html = h.html("/calculator/result?start=&end=9pm+PST&in=UTC").await;
+    assert!(html.contains("<dt>To</dt>"), "{html}");
+    assert!(html.contains("data-copy=\"From: "), "{html}");
+}
+
+#[tokio::test]
 async fn picked_and_other_standard_formats_calculate() {
     let h = Harness::new();
     for end in [

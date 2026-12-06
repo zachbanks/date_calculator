@@ -3,7 +3,7 @@
 //! reference sheet that can be shown and hidden.
 
 use super::AppState;
-use super::layout::{error_line, page};
+use super::layout::{error_line, page, title_case};
 use crate::app::{ParseInput, ParseResult};
 use axum::extract::{Query, State};
 use maud::{Markup, html};
@@ -151,8 +151,46 @@ fn lines(app: &AppState, form: &CalcForm) -> Markup {
         ..ParseInput::default()
     };
     match app.parse(input) {
-        Ok(ParseResult::Calc { lines }) => html! { pre.calc { (lines.join("\n")) } },
+        Ok(ParseResult::Calc { lines }) => calc_result(&lines),
         Ok(ParseResult::Entry(_)) => html! {},
         Err(err) => error_line(Some(&err.message)),
+    }
+}
+
+/// The lines laid out: `Label: value` lines as a table, the remaining
+/// line as a big total with its extras underneath. Copy gives the
+/// plain lines, the same text dcalc prints.
+fn calc_result(lines: &[String]) -> Markup {
+    let mut rows = Vec::new();
+    let mut total = None;
+    for line in lines {
+        match line.split_once(": ") {
+            Some((label, value)) if !label.contains(' ') => rows.push((label, value.trim())),
+            _ => total = Some(total_parts(line)),
+        }
+    }
+    html! {
+        div.calc-out {
+            @if let Some((date, amount, extra)) = total {
+                div.calc-total { (title_case(amount)) }
+                @if let Some(extra) = extra { div.calc-sub { (title_case(extra)) } }
+                @if let Some(date) = date { div.calc-sub { (date) } }
+            }
+            dl.calc-rows { @for (label, value) in rows { dt { (label) } dd { (value) } } }
+            button.plain.small type="button" data-copy=(lines.join("\n")) { "Copy" }
+        }
+    }
+}
+
+/// "Sun, Feb 14, 2027 :: 2 months, 9 days (71 total days)" as the date,
+/// the amount, and the bracketed extra.
+fn total_parts(line: &str) -> (Option<&str>, &str, Option<&str>) {
+    let (date, rest) = match line.split_once(" :: ") {
+        Some((date, rest)) => (Some(date), rest),
+        None => (None, line),
+    };
+    match rest.strip_suffix(')').and_then(|r| r.split_once(" (")) {
+        Some((amount, extra)) => (date, amount, Some(extra)),
+        None => (date, rest, None),
     }
 }
