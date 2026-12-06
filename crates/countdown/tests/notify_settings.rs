@@ -125,6 +125,65 @@ async fn the_test_button_sends_a_test_message() {
 }
 
 #[tokio::test]
+async fn the_test_button_uses_keys_typed_but_not_saved() {
+    let stub = Stub::start().await;
+    let h = Harness::configured(NotifyConfig::default());
+    let url = stub.url();
+    let res = h
+        .form(
+            "/settings/notifications/test/ha",
+            &ha_fields(&url, HA_TOKEN),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert!(res.body.contains("Sent"), "{}", res.body);
+    assert_eq!(
+        stub.only().header("authorization"),
+        Some("Bearer ha-settings-token")
+    );
+
+    // Nothing was saved: the channel is still off.
+    assert!(h.html("/settings").await.contains("Not Set"));
+    let res = h.form("/settings/notifications/test/ha", &[]).await;
+    assert!(res.body.contains("Not Set Up"), "{}", res.body);
+}
+
+#[tokio::test]
+async fn a_test_with_a_typed_key_keeps_the_other_saved_values() {
+    let stub = Stub::start().await;
+    let h = Harness::configured(NotifyConfig::default());
+    let url = stub.url();
+    h.form("/settings/notifications", &ha_fields(&url, HA_TOKEN))
+        .await;
+    // The token field is blank (saved), the URL is still filled.
+    let res = h
+        .form("/settings/notifications/test/ha", &ha_fields(&url, ""))
+        .await;
+    assert!(res.body.contains("Sent"), "{}", res.body);
+    assert_eq!(
+        stub.only().header("authorization"),
+        Some("Bearer ha-settings-token")
+    );
+}
+
+#[tokio::test]
+async fn saved_keys_show_as_masked_ghost_text() {
+    let h = Harness::configured(NotifyConfig::default());
+    h.form(
+        "/settings/notifications",
+        &ha_fields("http://ha.test", HA_TOKEN),
+    )
+    .await;
+    let html = h.html("/settings").await;
+    assert!(
+        html.contains("name=\"ha_token\" value=\"\" placeholder=\"••••••••\""),
+        "{html}"
+    );
+    assert!(!html.contains("Saved. Leave blank"), "{html}");
+    assert!(!html.contains(HA_TOKEN));
+}
+
+#[tokio::test]
 async fn server_environment_values_are_the_defaults() {
     let stub = Stub::start().await;
     let h = Harness::configured(NotifyConfig {

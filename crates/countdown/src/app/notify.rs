@@ -16,11 +16,11 @@ pub enum SecretChange {
 }
 
 /// Changes from the Settings page. Plain fields replace the saved value
-/// (blank removes it, so the server default applies).
+/// (blank removes it, so the server default applies; `None` keeps it).
 #[derive(Clone, Debug, Default)]
 pub struct NotifyInput {
-    pub ha_url: String,
-    pub ha_service: String,
+    pub ha_url: Option<String>,
+    pub ha_service: Option<String>,
     pub ha_token: SecretChange,
     pub pushover_token: SecretChange,
     pub pushover_user: SecretChange,
@@ -110,18 +110,43 @@ impl App {
     /// Saves the notification settings and applies them right away.
     pub fn update_notify(&self, input: NotifyInput) -> AppResult<NotifyView> {
         {
-            let db = self.db();
-            let mut c = db.notify_config()?;
-            c.ha_url = non_blank(&input.ha_url);
-            c.ha_service = non_blank(&input.ha_service);
-            apply(&mut c.ha_token, input.ha_token);
-            apply(&mut c.pushover_token, input.pushover_token);
-            apply(&mut c.pushover_user, input.pushover_user);
+            let c = self.saved_with(input)?;
             check(&c.over(&self.env_notify.clone().unwrap_or_default()))?;
-            db.save_notify_config(&c)?;
+            self.db().save_notify_config(&c)?;
         }
         self.rebuild_senders()?;
         self.notify_view()
+    }
+
+    /// The saved settings with `input` applied, not saved.
+    fn saved_with(&self, input: NotifyInput) -> AppResult<NotifyConfig> {
+        let mut c = self.db().notify_config()?;
+        if let Some(url) = input.ha_url {
+            c.ha_url = non_blank(&url);
+        }
+        if let Some(service) = input.ha_service {
+            c.ha_service = non_blank(&service);
+        }
+        apply(&mut c.ha_token, input.ha_token);
+        apply(&mut c.pushover_token, input.pushover_token);
+        apply(&mut c.pushover_user, input.pushover_user);
+        Ok(c)
+    }
+
+    /// Sends a test message on `channel` using the form as typed: typed
+    /// keys win, blank ones use the saved keys. Nothing is saved.
+    pub async fn test_unsaved(&self, channel: Channel, input: NotifyInput) -> SendOutcome {
+        let Some(env) = self.env_notify.clone() else {
+            return self.test_channel(channel).await;
+        };
+        let config = match self.saved_with(input) {
+            Ok(c) => c.over(&env),
+            Err(e) => return SendOutcome::Permanent(e.message),
+        };
+        match sender::build(&config).get(&channel) {
+            Some(sender) => sender.send(&self.test_message(channel)).await,
+            None => SendOutcome::Permanent("not set up".into()),
+        }
     }
 
     /// Sends a test message on `channel`.
@@ -129,14 +154,17 @@ impl App {
         let Some(sender) = self.sender(channel) else {
             return SendOutcome::Permanent("not set up".into());
         };
-        let message = Message {
+        sender.send(&self.test_message(channel)).await
+    }
+
+    fn test_message(&self, channel: Channel) -> Message {
+        Message {
             title: "Countdown Test".into(),
             body: format!("{} notifications work.", channel.display_name()),
             open_url: self.config.public_url.clone(),
             extra_url: None,
             high_priority: false,
-        };
-        sender.send(&message).await
+        }
     }
 }
 

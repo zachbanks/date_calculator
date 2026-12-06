@@ -312,8 +312,9 @@ COUNTDOWN_PUBLIC_URL=https://countdown.example.ts.net \
 
 The Home Assistant and Pushover values can also be set in Settings →
 Notifications. Saved values override the environment and apply at once,
-with no restart. Saved secrets are never shown again; the page shows
-only where each one comes from. Send Test sends a test message.
+with no restart. Saved secrets are never shown again; a saved key shows
+as •••••••• in its field. Send Test sends a test message with the keys as
+typed, so you can check them before Save; it saves nothing.
 
 Every token and key can be given directly or as a `_FILE` path, for
 example a Docker secret. Keep them out of the repo. The server never

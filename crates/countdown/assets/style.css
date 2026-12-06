@@ -175,6 +175,11 @@ td, th { text-align: left; padding: .4rem .3rem; border-bottom: 1px solid var(--
 pre.calc { background: var(--panel); border: 1px solid var(--line); padding: 1rem;
            border-radius: var(--radius); white-space: pre-wrap; font-family: var(--mono); }
 .test-row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+/* A panel of loose blocks (text, buttons, fields) with even space between. */
+.panel.flow { display: grid; gap: .9rem; }
+.panel.flow > * { margin-block: 0; }
+.panel.flow > input { width: 100%; }
+.panel.flow > form { justify-self: start; }
 .test-result { font-size: .8rem; }
 .test-result.sent { color: var(--ok); } .test-result.failed { color: var(--bad); }
 

@@ -1,7 +1,7 @@
 //! The Notifications part of the Settings page: Home Assistant and
 //! Pushover details, a Clear box per channel and a Send Test button.
-//! Saved secrets are never rendered; the page only says where each
-//! comes from.
+//! Saved secrets are never rendered: a saved one shows as masked ghost
+//! text. Send Test uses the keys as typed, before Save.
 
 use super::AppState;
 use crate::app::{NotifyInput, NotifyView, SecretChange, Source};
@@ -13,12 +13,13 @@ use maud::{Markup, html};
 use serde::Deserialize;
 
 /// The Notifications form, as typed. Blank secret fields keep the
-/// saved secret; a ticked Clear box removes the channel's secrets.
+/// saved secret; a ticked Clear box removes the channel's secrets. An
+/// absent plain field keeps the saved value.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct NotifyForm {
-    ha_url: String,
-    ha_service: String,
+    ha_url: Option<String>,
+    ha_service: Option<String>,
     ha_token: String,
     ha_clear: Option<String>,
     pushover_token: String,
@@ -54,14 +55,19 @@ pub async fn save(State(app): State<AppState>, Form(form): Form<NotifyForm>) -> 
     }
 }
 
-/// Sends a test message; returns the result line for htmx.
-pub async fn test(State(app): State<AppState>, Path(channel): Path<String>) -> Markup {
+/// Sends a test message with the form as typed (unsaved keys work);
+/// returns the result line for htmx.
+pub async fn test(
+    State(app): State<AppState>,
+    Path(channel): Path<String>,
+    Form(form): Form<NotifyForm>,
+) -> Markup {
     let channel = match channel.as_str() {
         "ha" => Channel::Ha,
         "pushover" => Channel::Pushover,
         _ => return html! { span.test-result.failed { "Unknown Channel" } },
     };
-    match app.test_channel(channel).await {
+    match app.test_unsaved(channel, form.into_input()).await {
         SendOutcome::Sent => html! { span.test-result.sent { "Sent. Check your phone." } },
         SendOutcome::Permanent(e) if e == "not set up" => {
             html! { span.test-result.failed { "Not Set Up" } }
@@ -118,7 +124,7 @@ fn plain(label: &str, name: &str, value: &str, default: &str) -> Markup {
 
 fn secret(label: &str, name: &str, source: Source) -> Markup {
     let hint = match source {
-        Source::Saved => "Saved. Leave blank to keep it.",
+        Source::Saved => "••••••••",
         Source::Environment => "Set by the server environment. Type to override.",
         Source::Unset => "Not Set",
     };
@@ -143,7 +149,7 @@ fn test_button(channel: &str) -> Markup {
     html! {
         div.test-row {
             button.secondary type="button" hx-post={ "/settings/notifications/test/" (channel) }
-                hx-target=(target) hx-swap="innerHTML" { "Send Test" }
+                hx-include="closest form" hx-target=(target) hx-swap="innerHTML" { "Send Test" }
             span id={ "test-" (channel) } {}
         }
     }
