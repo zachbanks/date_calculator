@@ -69,7 +69,7 @@
 //! pre-populated with built-ins (`today`/`now`/`td`,
 //! `yesterday`/`yest`/`yd`, `tomorrow`/`tmrw`/`tm`) and can be extended
 //! with user-defined aliases loaded from a config file (see
-//! [`crate::config`]).
+//! the `dcalc` crate's config module).
 //!
 //! Offsets are applied to the base date/time in the order they appear.
 
@@ -134,7 +134,7 @@ impl std::error::Error for DateExprError {}
 ///
 /// ```
 /// use chrono::NaiveDate;
-/// use date_calculator::date_expr::parse_date_expr;
+/// use datekit_core::date_expr::parse_date_expr;
 ///
 /// let reference = NaiveDate::from_ymd_opt(2026, 7, 8).unwrap().and_hms_opt(9, 15, 0).unwrap();
 /// assert_eq!(
