@@ -23,7 +23,10 @@ pub fn card(entry: &EntryView) -> Markup {
             (breakdown(countdown))
             div.when { (when(&entry.target)) }
             @if !entry.alerts.is_empty() {
-                div.chips { @for alert in &entry.alerts { (status_chip(alert)) } }
+                div.chips {
+                    span.section-label { "Reminders" }
+                    @for alert in &entry.alerts { (status_chip(alert)) }
+                }
             }
         }
     }
@@ -58,7 +61,7 @@ pub fn guide() -> Markup {
         ("Call mom tm 6pm", "Tomorrow at 6 PM"),
         ("Launch fri 9pm PST", "With a Time Zone"),
         ("Renewal 1/5/27 @30d,7d", "Extra Alerts"),
-        ("Taxes 4/15 @!0", "No Day-Of Alert"),
+        ("Taxes 4/15 @!0", "No Alert When Due"),
         ("Gym +90d #renewal", "Use a Template"),
     ];
     html! {

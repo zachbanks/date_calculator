@@ -99,6 +99,19 @@ async fn the_preview_waits_for_a_date_before_showing_an_error() {
 }
 
 #[tokio::test]
+async fn reminder_chips_have_a_label_and_the_day_itself_reads_due() {
+    let h = Harness::new();
+    h.add("Lease end 12/1/2026 @7d").await;
+    let html = h.html("/cards").await;
+    assert!(
+        html.contains("<div class=\"chips\"><span class=\"section-label\">Reminders</span>"),
+        "{html}"
+    );
+    assert!(html.contains(">Due</span>"), "{html}");
+    assert!(!html.contains("Day Of"), "{html}");
+}
+
+#[tokio::test]
 async fn cards_show_the_title_first_then_the_days() {
     let h = Harness::new();
     h.add("Lease end 12/1/2026").await;

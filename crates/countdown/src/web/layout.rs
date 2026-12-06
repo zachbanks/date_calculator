@@ -125,9 +125,9 @@ pub fn alert_list_text(offsets: &[String]) -> String {
     items.join(",")
 }
 
-/// An offset for people: "0" is "Day Of".
+/// An offset for people: "0" (the day itself) is "Due".
 pub fn offset_text(offset: &str) -> &str {
-    if offset == "0" { "Day Of" } else { offset }
+    if offset == "0" { "Due" } else { offset }
 }
 
 /// An error line, or nothing.
