@@ -43,7 +43,7 @@ pub fn banner(now: DateTime<Utc>, home: Tz, next: Option<&EntryView>) -> Markup 
     }
 }
 
-/// "Next Up · Dentist · 4d 03:49:12", ticked by widgets.js.
+/// "Next Up · Dentist · 4d 03:49:12", ticked by app.js.
 fn next_up(entry: &EntryView) -> Markup {
     let target = entry
         .target

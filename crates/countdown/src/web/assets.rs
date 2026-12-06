@@ -7,17 +7,14 @@ use axum::response::IntoResponse;
 use std::sync::LazyLock;
 
 const STYLE: &str = include_str!("../../assets/style.css");
+/// Built from `web/src` (TypeScript) by `npm run build`; never edited by hand.
 const APP_JS: &str = include_str!("../../assets/app.js");
-const WIDGETS_JS: &str = include_str!("../../assets/widgets.js");
 const HTMX_JS: &str = include_str!("../../assets/htmx.min.js");
 
 /// One hash over every asset: 12 hex digits of 64-bit FNV-1a.
 static VERSION: LazyLock<String> = LazyLock::new(|| {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in [STYLE, APP_JS, WIDGETS_JS, HTMX_JS]
-        .iter()
-        .flat_map(|s| s.bytes())
-    {
+    for byte in [STYLE, APP_JS, HTMX_JS].iter().flat_map(|s| s.bytes()) {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
@@ -35,10 +32,6 @@ pub async fn style() -> impl IntoResponse {
 
 pub async fn app_js() -> impl IntoResponse {
     asset("text/javascript", APP_JS)
-}
-
-pub async fn widgets_js() -> impl IntoResponse {
-    asset("text/javascript", WIDGETS_JS)
 }
 
 pub async fn htmx() -> impl IntoResponse {

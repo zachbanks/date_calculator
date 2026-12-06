@@ -373,7 +373,8 @@ between cards, Enter to open, E to edit, A to archive, # to delete,
 U to undo, G then C, K, T, R or S to switch tabs, Cmd-Enter to save.
 
 htmx is vendored in `crates/countdown/assets/`, so the pages load no
-third-party scripts. Asset links carry a content hash, so a new
+third-party scripts. The rest of the browser code is TypeScript (see
+[Building](#building)). Asset links carry a content hash, so a new
 version is picked up at once.
 
 ### Calendar feed
@@ -446,11 +447,23 @@ cargo build --release
 ./target/release/date_calculator 2026-01-01 2026-07-08
 ```
 
+The countdown web UI's browser code is TypeScript in
+`crates/countdown/web/src`. esbuild bundles it into
+`crates/countdown/assets/app.js`, which is committed, so `cargo build`
+and the Docker image need no Node. After changing the TypeScript:
+
+```bash
+cd crates/countdown/web
+npm ci            # once
+npm run build     # rebuild assets/app.js; commit it with the source
+```
+
 ## Testing
 
 ```bash
 cargo test --workspace          # unit + doc + integration tests
 cargo clippy --workspace --all-targets -- -D warnings
+cd crates/countdown/web && npm run check   # tsc, node tests, bundle is current
 ```
 
 ## Design

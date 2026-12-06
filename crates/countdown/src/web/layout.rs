@@ -30,7 +30,6 @@ pub fn page(title: &str, tab: &str, body: Markup) -> Markup {
                 link rel="stylesheet" href=(super::assets::url("style.css"));
                 script src=(super::assets::url("htmx.min.js")) defer {}
                 script src=(super::assets::url("app.js")) defer {}
-                script src=(super::assets::url("widgets.js")) defer {}
             }
             body hx-boost="true" {
                 header.top {

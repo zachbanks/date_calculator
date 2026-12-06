@@ -147,7 +147,7 @@ async fn the_clock_shows_the_next_event() {
 async fn asset_links_carry_a_content_version() {
     let h = Harness::new();
     let html = h.html("/").await;
-    for asset in ["style.css", "app.js", "widgets.js", "htmx.min.js"] {
+    for asset in ["style.css", "app.js", "htmx.min.js"] {
         let link = format!("/assets/{asset}?v=");
         let at = html
             .find(&link)

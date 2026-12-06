@@ -1,0 +1,73 @@
+/** Calendar buttons beside typed date fields, and show/hide sheets. */
+import { $, $$, closest, store } from "./dom.ts";
+import { textToIso, withPickedDate } from "./format.ts";
+
+/** The text field a date picker fills, named by its data-picker-for. */
+function fieldFor(picker: HTMLInputElement): HTMLInputElement | null {
+  const name = picker.dataset["pickerFor"];
+  const field = name ? picker.form?.elements.namedItem(name) : null;
+  return field instanceof HTMLInputElement ? field : null;
+}
+
+/** Opens the picker on the typed date, so it starts where the user is. */
+function openPicker(e: MouseEvent): void {
+  const button = closest(e.target, ".picker");
+  const picker = button && $<HTMLInputElement>("input[type=date]", button);
+  if (!picker) return;
+  picker.value = textToIso(fieldFor(picker)?.value ?? "");
+  if (!("showPicker" in picker)) return;
+  e.preventDefault();
+  try {
+    picker.showPicker();
+  } catch {
+    picker.focus();
+  }
+}
+
+/** Copies the picked date into the field, keeping a typed time. */
+function picked(picker: HTMLInputElement): void {
+  const field = fieldFor(picker);
+  if (!field || !picker.value) return;
+  field.value = withPickedDate(field.value, picker.value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.focus();
+}
+
+/** Shows or hides a sheet (default: flips it) and remembers the choice. */
+export function toggleSheet(id: string, show?: boolean): boolean {
+  const sheet = document.getElementById(id);
+  if (!sheet) return false;
+  const visible = show ?? Boolean(sheet.hidden);
+  sheet.hidden = !visible;
+  store.set(`sheet:${id}`, visible ? "1" : "0");
+  $$(`[data-toggle="${CSS.escape(id)}"]`).forEach((b) => b.setAttribute("aria-expanded", String(visible)));
+  document.body.classList.toggle(`with-${id}`, visible);
+  return true;
+}
+
+/** Flips the page's first sheet (the R key). Returns whether there was one. */
+export function toggleFirstSheet(): boolean {
+  const id = $("[data-toggle]")?.dataset["toggle"];
+  return id ? toggleSheet(id) : false;
+}
+
+/** Re-opens the sheets that were open last time. */
+export function restoreSheets(): void {
+  $$("[data-toggle]").forEach((b) => {
+    const id = b.dataset["toggle"];
+    if (id && store.get(`sheet:${id}`) === "1") toggleSheet(id, true);
+  });
+}
+
+export function installForms(): void {
+  document.addEventListener("click", (e) => {
+    openPicker(e);
+    const toggle = closest(e.target, "[data-toggle]")?.dataset["toggle"];
+    if (toggle) toggleSheet(toggle);
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target instanceof HTMLInputElement && e.target.matches("input[type=date][data-picker-for]")) {
+      picked(e.target);
+    }
+  });
+}

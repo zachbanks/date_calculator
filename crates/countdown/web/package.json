@@ -1,0 +1,20 @@
+{
+  "name": "countdown-web",
+  "private": true,
+  "description": "Browser code for the countdown server. Built into ../assets/app.js.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "check": "npm run typecheck && npm test && npm run build && git diff --exit-code -- ../assets/app.js"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

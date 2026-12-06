@@ -54,7 +54,6 @@ pub fn routes(app: AppState) -> Router {
         .route("/assets/style.css", get(assets::style))
         .route("/assets/htmx.min.js", get(assets::htmx))
         .route("/assets/app.js", get(assets::app_js))
-        .route("/assets/widgets.js", get(assets::widgets_js))
         .with_state(app)
 }
 
