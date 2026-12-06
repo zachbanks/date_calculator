@@ -215,22 +215,34 @@ impl Harness {
             .headers()
             .get("location")
             .map(|v| v.to_str().unwrap().to_string());
+        let content_type = res
+            .headers()
+            .get("content-type")
+            .map(|v| v.to_str().unwrap().to_string());
         let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
             .await
             .unwrap();
         WebResponse {
             status,
             location,
+            content_type,
             body: String::from_utf8_lossy(&bytes).into_owned(),
         }
     }
+
+    /// Any GET (no token), for assets: status and content type included.
+    pub async fn get_raw(&self, path: &str) -> WebResponse {
+        let req = Request::builder().uri(path).body(Body::empty()).unwrap();
+        self.send(req).await
+    }
 }
 
-/// A web response: status, redirect target and HTML.
+/// A web response: status, redirect target, content type and body.
 #[derive(Debug)]
 pub struct WebResponse {
     pub status: StatusCode,
     pub location: Option<String>,
+    pub content_type: Option<String>,
     pub body: String,
 }
 

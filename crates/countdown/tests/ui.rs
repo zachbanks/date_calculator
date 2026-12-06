@@ -166,6 +166,29 @@ async fn asset_links_carry_a_content_version() {
 }
 
 #[tokio::test]
+async fn pages_have_an_icon() {
+    let h = Harness::new();
+    let html = h.html("/").await;
+    for (rel, asset) in [
+        ("icon", "favicon.svg"),
+        ("apple-touch-icon", "apple-touch-icon.png"),
+    ] {
+        let link = format!("rel=\"{rel}\"");
+        assert!(html.contains(&link), "{rel}: {html}");
+        assert!(html.contains(&format!("/assets/{asset}?v=")), "{asset}");
+    }
+    for (asset, kind) in [
+        ("favicon.svg", "image/svg+xml"),
+        ("icon.svg", "image/svg+xml"),
+        ("apple-touch-icon.png", "image/png"),
+    ] {
+        let res = h.get_raw(&format!("/assets/{asset}")).await;
+        assert_eq!(res.status, axum::http::StatusCode::OK, "{asset}");
+        assert_eq!(res.content_type.as_deref(), Some(kind), "{asset}");
+    }
+}
+
+#[tokio::test]
 async fn pages_load_the_keyboard_script() {
     let h = Harness::new();
     assert!(h.html("/").await.contains("/assets/app.js"));

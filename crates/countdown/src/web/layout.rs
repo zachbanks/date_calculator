@@ -27,13 +27,18 @@ pub fn page(title: &str, tab: &str, body: Markup) -> Markup {
                 meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
                 meta name="theme-color" content="#0e1012";
                 title { (title) " · Countdown" }
+                link rel="icon" type="image/svg+xml" href=(super::assets::url("favicon.svg"));
+                link rel="apple-touch-icon" href=(super::assets::url("apple-touch-icon.png"));
                 link rel="stylesheet" href=(super::assets::url("style.css"));
                 script src=(super::assets::url("htmx.min.js")) defer {}
                 script src=(super::assets::url("app.js")) defer {}
             }
             body hx-boost="true" {
                 header.top {
-                    a.brand href="/" { span.mark { "▲" } "Countdown" }
+                    a.brand href="/" {
+                        img.mark src=(super::assets::url("favicon.svg")) alt="" width="22" height="22";
+                        "Countdown"
+                    }
                     nav.tabs {
                         @for (path, label, key) in TABS {
                             a href=(path) class=[(path == tab).then_some("on")]

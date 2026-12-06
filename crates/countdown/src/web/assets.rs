@@ -10,11 +10,22 @@ const STYLE: &str = include_str!("../../assets/style.css");
 /// Built from `web/src` (TypeScript) by `npm run build`; never edited by hand.
 const APP_JS: &str = include_str!("../../assets/app.js");
 const HTMX_JS: &str = include_str!("../../assets/htmx.min.js");
+/// The app icon (README, large sizes).
+const ICON_SVG: &str = include_str!("../../assets/icon.svg");
+/// The icon simplified for browser tabs (16–32 px).
+const FAVICON_SVG: &str = include_str!("../../assets/favicon.svg");
+/// `icon.svg` rendered at 180 px with square corners (iOS rounds them).
+const TOUCH_ICON: &[u8] = include_bytes!("../../assets/apple-touch-icon.png");
 
 /// One hash over every asset: 12 hex digits of 64-bit FNV-1a.
 static VERSION: LazyLock<String> = LazyLock::new(|| {
+    let texts = [STYLE, APP_JS, HTMX_JS, ICON_SVG, FAVICON_SVG];
+    let bytes = texts
+        .iter()
+        .flat_map(|s| s.bytes())
+        .chain(TOUCH_ICON.iter().copied());
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in [STYLE, APP_JS, HTMX_JS].iter().flat_map(|s| s.bytes()) {
+    for byte in bytes {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
@@ -26,19 +37,37 @@ pub fn url(name: &str) -> String {
     format!("/assets/{name}?v={}", *VERSION)
 }
 
+/// `GET /assets/style.css`.
 pub async fn style() -> impl IntoResponse {
-    asset("text/css", STYLE)
+    asset("text/css", STYLE.as_bytes())
 }
 
+/// `GET /assets/app.js`.
 pub async fn app_js() -> impl IntoResponse {
-    asset("text/javascript", APP_JS)
+    asset("text/javascript", APP_JS.as_bytes())
 }
 
+/// `GET /assets/htmx.min.js`.
 pub async fn htmx() -> impl IntoResponse {
-    asset("text/javascript", HTMX_JS)
+    asset("text/javascript", HTMX_JS.as_bytes())
 }
 
-fn asset(content_type: &'static str, body: &'static str) -> impl IntoResponse {
+/// `GET /assets/icon.svg`.
+pub async fn icon() -> impl IntoResponse {
+    asset("image/svg+xml", ICON_SVG.as_bytes())
+}
+
+/// `GET /assets/favicon.svg`.
+pub async fn favicon() -> impl IntoResponse {
+    asset("image/svg+xml", FAVICON_SVG.as_bytes())
+}
+
+/// `GET /assets/apple-touch-icon.png`.
+pub async fn touch_icon() -> impl IntoResponse {
+    asset("image/png", TOUCH_ICON)
+}
+
+fn asset(content_type: &'static str, body: &'static [u8]) -> impl IntoResponse {
     (
         [
             (header::CONTENT_TYPE, content_type),
