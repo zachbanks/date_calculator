@@ -46,7 +46,7 @@ async fn templates_are_created_edited_made_default_and_deleted() {
     assert_eq!(res.status, StatusCode::SEE_OTHER, "{}", res.body);
     assert_eq!(res.location.as_deref(), Some("/templates"));
     let lease = template(&h, "Lease").await;
-    assert_eq!(lease["offsets"], json!(["60d", "30d"]));
+    assert_eq!(lease["offsets"], json!(["60d", "30d", "0"]));
     let path = format!("/templates/{}", lease["id"]);
 
     let mut edit = fields;
@@ -54,13 +54,13 @@ async fn templates_are_created_edited_made_default_and_deleted() {
     edit[5] = ("repeats", "yes");
     h.form(&path, &edit).await;
     let lease = template(&h, "Lease").await;
-    assert_eq!(lease["offsets"], json!(["14d"]));
+    assert_eq!(lease["offsets"], json!(["14d", "0"]));
     assert_eq!(lease["repeats_yearly"], true);
 
     h.form(&format!("{path}/default"), &[]).await;
     let gym = h.add("Gym 12/31/2026").await;
     assert_eq!(gym["template"], "Lease");
-    assert_eq!(alert_statuses(&gym), pairs(&[("14d", "pending")]));
+    assert_eq!(alert_statuses(&gym), pairs(&[("14d", "pending"), ("0", "pending")]));
 
     let default = template(&h, "Default").await;
     let res = h

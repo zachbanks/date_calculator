@@ -8,12 +8,13 @@ use crate::model::{
 };
 use crate::store::Store;
 use chrono::{DateTime, NaiveDateTime, Utc};
-use datekit_core::alert::{AlertOffset, parse_offsets};
+use datekit_core::alert::{AlertOffset, parse_alert_list};
 use datekit_core::date_expr::{ParseContext, ParsedExpr, parse_expr};
 use datekit_core::quick_add::parse_quick_add;
 
+/// Offsets as typed: the day-of alert is implied unless `!0` skips it.
 fn offsets(text: &str) -> AppResult<Vec<AlertOffset>> {
-    parse_offsets(text).map_err(|e| AppError::new("invalid_offsets", e.to_string()))
+    parse_alert_list(text).map_err(|e| AppError::new("invalid_offsets", e.to_string()))
 }
 
 fn channels(text: &str) -> AppResult<Vec<Channel>> {

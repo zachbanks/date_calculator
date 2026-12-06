@@ -26,7 +26,7 @@ async fn templates_can_be_created_and_edited() {
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{lease}");
-    assert_eq!(lease["offsets"], json!(["60d", "30d"]));
+    assert_eq!(lease["offsets"], json!(["60d", "30d", "0"]));
     let apt = h.add("Apt lease 12/31/2026 #lease").await;
     assert_eq!(apt["template"], "Lease");
 
@@ -35,7 +35,7 @@ async fn templates_can_be_created_and_edited() {
     let (status, _) = h.patch(&lease_path, json!({ "offsets": "14d" })).await;
     assert_eq!(status, StatusCode::OK);
     let apt = h.get(&format!("/api/v1/entries/{}", apt["id"])).await;
-    assert_eq!(alert_statuses(&apt), pairs(&[("14d", "pending")]));
+    assert_eq!(alert_statuses(&apt), pairs(&[("14d", "pending"), ("0", "pending")]));
 }
 
 #[tokio::test]
@@ -89,13 +89,13 @@ async fn entries_without_a_template_follow_the_current_default() {
     .await;
     let plain = h.get(&plain_path).await;
     assert_eq!(plain["template"], "Lease");
-    assert_eq!(alert_statuses(&plain), pairs(&[("14d", "pending")]));
+    assert_eq!(alert_statuses(&plain), pairs(&[("14d", "pending"), ("0", "pending")]));
     assert_eq!(h.get(&picked_path).await["template"], "Event");
 
     // Clearing a chosen template falls back to the default too.
     let (_, picked) = h.patch(&picked_path, json!({ "template": null })).await;
     assert_eq!(picked["template"], "Lease");
-    assert_eq!(alert_statuses(&picked), pairs(&[("14d", "pending")]));
+    assert_eq!(alert_statuses(&picked), pairs(&[("14d", "pending"), ("0", "pending")]));
 }
 
 async fn template_id(h: &Harness, name: &str) -> i64 {
