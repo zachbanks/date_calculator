@@ -54,6 +54,9 @@ pub fn routes(app: AppState) -> Router {
         .route("/assets/style.css", get(assets::style))
         .route("/assets/htmx.min.js", get(assets::htmx))
         .route("/assets/app.js", get(assets::app_js))
+        .route("/assets/icon.svg", get(assets::icon))
+        .route("/assets/favicon.svg", get(assets::favicon))
+        .route("/assets/apple-touch-icon.png", get(assets::touch_icon))
         .with_state(app)
 }
 

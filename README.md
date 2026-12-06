@@ -1,3 +1,5 @@
+<img src="crates/countdown/assets/icon.svg" alt="" width="96" height="96" align="right">
+
 # datekit
 
 Date tools that share one date-expression parser:
