@@ -253,3 +253,7 @@ independently testable and reusable by other front ends:
   date arguments into `(start, end)`, defaulting `start` to `"today"`.
 
 `src/main.rs` wires the library to stdin/stdout/exit codes.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
