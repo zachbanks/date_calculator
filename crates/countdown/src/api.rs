@@ -57,14 +57,19 @@ struct ErrorBody<'a> {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let status = match self.0.code {
-            "not_found" => StatusCode::NOT_FOUND,
-            "unauthorized" => StatusCode::UNAUTHORIZED,
-            "conflict" => StatusCode::CONFLICT,
-            "internal" => StatusCode::INTERNAL_SERVER_ERROR,
-            _ => StatusCode::UNPROCESSABLE_ENTITY,
-        };
+        let status = http_status(&self.0);
         (status, Json(ErrorBody { error: &self.0 })).into_response()
+    }
+}
+
+/// The HTTP status for an app error, shared by the API and the pages.
+pub(crate) fn http_status(err: &AppError) -> StatusCode {
+    match err.code {
+        "not_found" => StatusCode::NOT_FOUND,
+        "unauthorized" => StatusCode::UNAUTHORIZED,
+        "conflict" => StatusCode::CONFLICT,
+        "internal" => StatusCode::INTERNAL_SERVER_ERROR,
+        _ => StatusCode::UNPROCESSABLE_ENTITY,
     }
 }
 

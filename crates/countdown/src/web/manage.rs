@@ -1,0 +1,217 @@
+//! The Templates and Settings pages.
+
+use super::layout::{
+    blank_none, channel_list, channels_field, choice, error_line, offsets_help, page, text_field,
+    yes_no,
+};
+use super::{AppState, WebResult, rerender};
+use crate::app::{AppResult, SettingsInput, TemplateInput, TemplateView};
+use axum::extract::{Form, Path, State};
+use axum::response::{IntoResponse, Redirect, Response};
+use maud::{Markup, html};
+use serde::Deserialize;
+
+/// A template form, as typed. Blank channels or color follow the
+/// settings; "none" sends nothing.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct TemplateForm {
+    name: String,
+    offsets: String,
+    channels: String,
+    color: String,
+    priority: String,
+    /// "yes" or "no".
+    repeats: String,
+}
+
+impl TemplateForm {
+    fn from_view(template: &TemplateView) -> TemplateForm {
+        TemplateForm {
+            name: template.name.clone(),
+            offsets: template.offsets.join(","),
+            channels: template
+                .channels
+                .as_deref()
+                .map(channel_list)
+                .unwrap_or_default(),
+            color: template.color.clone().unwrap_or_default(),
+            priority: template.priority.to_string(),
+            repeats: yes_no(template.repeats_yearly).into(),
+        }
+    }
+
+    fn into_input(self) -> TemplateInput {
+        TemplateInput {
+            name: Some(self.name),
+            offsets: Some(self.offsets),
+            channels: Some(channels_field(&self.channels)),
+            color: Some(blank_none(&self.color)),
+            priority: blank_none(&self.priority),
+            repeats_yearly: Some(self.repeats == "yes"),
+        }
+    }
+}
+
+/// The Templates page.
+pub async fn list(State(app): State<AppState>) -> WebResult {
+    Ok(templates_page(
+        &app.templates()?,
+        &TemplateForm::default(),
+        None,
+    ))
+}
+
+/// Creates a template from the "New template" form.
+pub async fn create(State(app): State<AppState>, Form(form): Form<TemplateForm>) -> Response {
+    let result = app.create_template(form.clone().into_input());
+    after_template_change(&app, result.map(|_| ()), &form)
+}
+
+/// Saves one template's form.
+pub async fn update(
+    State(app): State<AppState>,
+    Path(id): Path<i64>,
+    Form(form): Form<TemplateForm>,
+) -> Response {
+    let result = app.update_template(id, form.clone().into_input());
+    after_template_change(&app, result.map(|_| ()), &form)
+}
+
+/// What the buttons under a template do.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TemplateAction {
+    Default,
+    Delete,
+}
+
+/// Makes a template the default, or deletes it.
+pub async fn template_action(
+    State(app): State<AppState>,
+    Path((id, action)): Path<(i64, TemplateAction)>,
+) -> Response {
+    let result = match action {
+        TemplateAction::Default => app.set_default_template(id).map(|_| ()),
+        TemplateAction::Delete => app.delete_template(id),
+    };
+    after_template_change(&app, result, &TemplateForm::default())
+}
+
+/// Back to the list, or the list with the error and the form as typed.
+fn after_template_change(app: &AppState, result: AppResult<()>, form: &TemplateForm) -> Response {
+    match result {
+        Ok(()) => Redirect::to("/templates").into_response(),
+        Err(err) => rerender(err, |message| {
+            Ok(templates_page(&app.templates()?, form, Some(message)))
+        }),
+    }
+}
+
+fn templates_page(templates: &[TemplateView], new: &TemplateForm, error: Option<&str>) -> Markup {
+    page(
+        "Templates",
+        "/templates",
+        html! {
+            h1 { "Templates" }
+            (error_line(error))
+            p.help {
+                "Entries without a #template use the default. Changing a template "
+                "re-plans the alerts of every entry that uses it."
+            }
+            @for template in templates { (template_section(template)) }
+            h2 { "New template" }
+            (template_form("/templates", new, "Create"))
+        },
+    )
+}
+
+fn template_section(template: &TemplateView) -> Markup {
+    let base = format!("/templates/{}", template.id);
+    html! {
+        h2 { (template.name) @if template.is_default { " · default" } }
+        (template_form(&base, &TemplateForm::from_view(template), "Save"))
+        @if !template.is_default {
+            div.row {
+                form method="post" action={ (base) "/default" } {
+                    button.plain type="submit" { "Make default" }
+                }
+                form method="post" action={ (base) "/delete" } {
+                    button.danger type="submit" { "Delete" }
+                }
+            }
+        }
+    }
+}
+
+fn template_form(action: &str, form: &TemplateForm, submit: &str) -> Markup {
+    html! {
+        form.stack method="post" action=(action) {
+            (text_field("Name", "name", &form.name, ""))
+            (text_field("Alert offsets", "offsets", &form.offsets, ""))
+            (offsets_help())
+            (text_field("Channels", "channels", &form.channels, "from settings"))
+            span.help { "ha, pushover, or none. Blank uses the default channels from Settings." }
+            (text_field("Color", "color", &form.color, "#3b6fe0"))
+            (choice("priority", "Priority", &form.priority, &[("normal", "Normal"), ("high", "High")]))
+            (choice("repeats", "Repeat yearly", &form.repeats, &[("no", "No"), ("yes", "Yes")]))
+            button type="submit" { (submit) }
+        }
+    }
+}
+
+/// The Settings form, as typed.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SettingsForm {
+    home_zone: String,
+    alert_time: String,
+    /// "ha,pushover", or "none".
+    default_channels: String,
+}
+
+/// The Settings page.
+pub async fn settings(State(app): State<AppState>) -> WebResult {
+    let current = app.settings_view()?;
+    let form = SettingsForm {
+        home_zone: current.home_zone,
+        alert_time: current.alert_time,
+        default_channels: channel_list(&current.default_channels),
+    };
+    Ok(settings_page(&form, None))
+}
+
+/// Saves the settings; on error, the page again with the form as typed.
+pub async fn save_settings(
+    State(app): State<AppState>,
+    Form(form): Form<SettingsForm>,
+) -> Response {
+    let input = SettingsInput {
+        home_zone: Some(form.home_zone.clone()),
+        alert_time: Some(form.alert_time.clone()),
+        default_channels: Some(channels_field(&form.default_channels).unwrap_or_default()),
+    };
+    match app.update_settings(input) {
+        Ok(_) => Redirect::to("/settings").into_response(),
+        Err(err) => rerender(err, |message| Ok(settings_page(&form, Some(message)))),
+    }
+}
+
+fn settings_page(form: &SettingsForm, error: Option<&str>) -> Markup {
+    page(
+        "Settings",
+        "/settings",
+        html! {
+            h1 { "Settings" }
+            (error_line(error))
+            form.stack method="post" action="/settings" {
+                (text_field("Home time zone (IANA)", "home_zone", &form.home_zone, ""))
+                (text_field("Alert time for all-day entries (HH:MM)", "alert_time",
+                    &form.alert_time, ""))
+                (text_field("Default channels", "default_channels", &form.default_channels, ""))
+                span.help { "ha, pushover, or none." }
+                button type="submit" { "Save" }
+            }
+        },
+    )
+}

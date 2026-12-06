@@ -249,6 +249,8 @@ pub struct EntryView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Overrides {
+    /// The template is chosen, not following the default.
+    pub template: bool,
     pub offsets: bool,
     pub channels: bool,
     pub color: bool,
@@ -284,6 +286,7 @@ impl EntryView {
             priority: effective.priority.as_str(),
             repeats_yearly: effective.repeats_yearly,
             overrides: Overrides {
+                template: entry.template_id.is_some(),
                 offsets: entry.offsets.is_some(),
                 channels: entry.channels.is_some(),
                 color: entry.color.is_some(),
