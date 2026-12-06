@@ -1,5 +1,12 @@
 //! Delivering an alert to one channel.
 
+mod ha;
+mod http;
+mod pushover;
+
+pub use ha::{HaConfig, HaSender};
+pub use pushover::{PushoverConfig, PushoverSender};
+
 use crate::model::Channel;
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;

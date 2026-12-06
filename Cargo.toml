@@ -26,6 +26,8 @@ maud = { version = "0.27", features = ["axum"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal", "io-std"] }
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 serde_json = "1"
+# Outbound HTTPS for the Home Assistant and Pushover senders.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "form"] }
 tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -3,6 +3,8 @@
 
 #![allow(dead_code)]
 
+pub mod stub;
+
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
@@ -52,6 +54,14 @@ impl Harness {
 
     pub fn db_path(&self) -> PathBuf {
         self.dir.path().join("countdown.db")
+    }
+
+    /// Like [`Harness::new`], but alerts go to `senders` (real senders
+    /// aimed at a stub). The recording senders stay empty.
+    pub fn with_senders(senders: Senders) -> Harness {
+        let mut harness = Harness::new();
+        harness.app = build_app(&harness.db_path(), harness.clock.clone(), senders);
+        harness
     }
 
     /// Simulates a restart: a new app on the same database file, with
@@ -229,6 +239,10 @@ fn build(
     let mut senders: Senders = Senders::new();
     senders.insert(Channel::Ha, ha.clone());
     senders.insert(Channel::Pushover, pushover.clone());
+    (build_app(path, clock, senders), ha, pushover)
+}
+
+fn build_app(path: &std::path::Path, clock: Arc<FakeClock>, senders: Senders) -> Arc<App> {
     let app = App::new(
         Store::open(path).unwrap(),
         clock,
@@ -238,7 +252,7 @@ fn build(
             public_url: PUBLIC_URL.into(),
         },
     );
-    (Arc::new(app), ha, pushover)
+    Arc::new(app)
 }
 
 /// `(offset, status)` pairs of an entry's alerts, in fire order.

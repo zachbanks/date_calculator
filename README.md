@@ -301,6 +301,28 @@ COUNTDOWN_PUBLIC_URL=https://countdown.example.ts.net \
 | `COUNTDOWN_DB` | SQLite file. Default `countdown.db`. |
 | `COUNTDOWN_ADDR` | Listen address. Default `127.0.0.1:8787`. |
 | `COUNTDOWN_PUBLIC_URL` | Base URL for links in alerts. |
+| `COUNTDOWN_HA_TOKEN` / `COUNTDOWN_HA_TOKEN_FILE` | Home Assistant long-lived access token. Turns on the `ha` channel. |
+| `COUNTDOWN_HA_URL` | Home Assistant address. Default `http://homeassistant.internal`. |
+| `COUNTDOWN_HA_SERVICE` | Notify service. Default `notify.mobile_app_zach_iphone`. |
+| `COUNTDOWN_PUSHOVER_TOKEN` / `COUNTDOWN_PUSHOVER_TOKEN_FILE` | Pushover application token. |
+| `COUNTDOWN_PUSHOVER_USER` / `COUNTDOWN_PUSHOVER_USER_FILE` | Pushover user key. With the token, turns on the `pushover` channel. |
+
+Every token and key can be given directly or as a `_FILE` path, for
+example a Docker secret. Keep them out of the repo. The server never
+logs them, and alert errors never contain them. The log shows which
+channels are on at startup. A due alert on a channel that is off is
+marked failed, with the reason.
+
+Alerts:
+
+- **Home Assistant:** a tap opens the entry. The entry's first URL is
+  a second "Open link" action. High priority is time-sensitive on iOS
+  and high priority on Android.
+- **Pushover:** the message URL opens the entry. The entry's first URL
+  is in the text. Priority is normal (0) or high (1); emergency is not
+  used.
+- Network errors, rate limits and 5xx responses are retried for up to
+  an hour. Other errors (such as a bad token) fail at once.
 
 ### Web UI
 
@@ -415,7 +437,9 @@ clock reads. The caller always passes the reference time.
 - `schedule` — which alerts an entry needs, edits, yearly roll-over,
   late/missed/retry rules.
 - `store` — SQLite, with schema migrations keyed on `user_version`.
-- `api` — the JSON API; `sender` — the push channel trait.
+- `api` — the JSON API; `web` — the HTML pages.
+- `sender` — the push channel trait, plus the Home Assistant and
+  Pushover senders.
 
 ## License
 
