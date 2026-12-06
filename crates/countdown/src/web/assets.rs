@@ -2,8 +2,9 @@
 //! version (`?v=<hash>`), so a deploy with new CSS or JS is picked up at
 //! once while unchanged files stay cached.
 
-use axum::http::header;
-use axum::response::IntoResponse;
+use axum::extract::Path;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use std::sync::LazyLock;
 
 const STYLE: &str = include_str!("../../assets/style.css");
@@ -16,8 +17,30 @@ const ICON_SVG: &str = include_str!("../../assets/icon.svg");
 const FAVICON_SVG: &str = include_str!("../../assets/favicon.svg");
 /// `icon.svg` rendered at 180 px with square corners (iOS rounds them).
 const TOUCH_ICON: &[u8] = include_bytes!("../../assets/apple-touch-icon.png");
-/// Inter, variable weight (SIL Open Font License; see `assets/fonts`).
-const INTER: &[u8] = include_bytes!("../../assets/fonts/InterVariable.woff2");
+/// IBM Plex Sans (variable weight) and Plex Mono, Latin only (SIL Open
+/// Font License; see `assets/fonts`), by the name style.css uses.
+const FONTS: [(&str, &[u8]); 5] = [
+    (
+        "IBMPlexSans-Variable.woff2",
+        include_bytes!("../../assets/fonts/IBMPlexSans-Variable.woff2"),
+    ),
+    (
+        "IBMPlexMono-400.woff2",
+        include_bytes!("../../assets/fonts/IBMPlexMono-400.woff2"),
+    ),
+    (
+        "IBMPlexMono-500.woff2",
+        include_bytes!("../../assets/fonts/IBMPlexMono-500.woff2"),
+    ),
+    (
+        "IBMPlexMono-600.woff2",
+        include_bytes!("../../assets/fonts/IBMPlexMono-600.woff2"),
+    ),
+    (
+        "IBMPlexMono-700.woff2",
+        include_bytes!("../../assets/fonts/IBMPlexMono-700.woff2"),
+    ),
+];
 
 /// One hash over every asset: 12 hex digits of 64-bit FNV-1a.
 static VERSION: LazyLock<String> = LazyLock::new(|| {
@@ -69,16 +92,20 @@ pub async fn touch_icon() -> impl IntoResponse {
     asset("image/png", TOUCH_ICON)
 }
 
-/// `GET /assets/InterVariable.woff2`. Its URL is fixed (style.css names
-/// it), so it is cached for a day, not forever.
-pub async fn inter() -> impl IntoResponse {
-    (
-        [
-            (header::CONTENT_TYPE, "font/woff2"),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
-        ],
-        INTER,
-    )
+/// `GET /assets/fonts/{name}`. Font URLs are fixed (style.css names
+/// them), so they are cached for a day, not forever.
+pub async fn font(Path(name): Path<String>) -> Response {
+    match FONTS.iter().find(|(n, _)| *n == name) {
+        Some((_, body)) => (
+            [
+                (header::CONTENT_TYPE, "font/woff2"),
+                (header::CACHE_CONTROL, "public, max-age=86400"),
+            ],
+            *body,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 fn asset(content_type: &'static str, body: &'static [u8]) -> impl IntoResponse {

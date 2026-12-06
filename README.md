@@ -426,7 +426,8 @@ needs the token.
   Dark, Tokyo Night), home zone, alert time, default channels,
   notifications and the calendar feed. A theme is one CSS file in
   `crates/countdown/assets/themes/` plus a row in `src/web/theme.rs`.
-  Text is set in Inter (bundled, SIL Open Font License).
+  Text is set in IBM Plex Sans, with Plex Mono for numbers and the
+  clock (bundled, SIL Open Font License).
 
 The UI is keyboard-first. Cmd-K (Ctrl-K) opens the command bar: jump to
 a countdown or tab, run a command, or quick-add the typed line. Press ?
